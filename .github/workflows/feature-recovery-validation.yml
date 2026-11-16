@@ -22,6 +22,7 @@ jobs:
       GOWORK: 'off'
       AUDIT_MYSQL_DSN: root:recovery_fixture@tcp(127.0.0.1:3306)/mysql?charset=utf8mb4&parseTime=True&loc=Local
       AUDIT_POSTGRES_DSN: postgres://newapi_audit:recovery_fixture@127.0.0.1:5432/postgres?sslmode=disable
+      AUDIT_CLICKHOUSE_DSN: clickhouse://newapi_audit:recovery_fixture@127.0.0.1:9000/default?compress=zstd
     services:
       mysql:
         image: mysql:5.7.44
@@ -43,18 +44,34 @@ jobs:
         options: >-
           --health-cmd="pg_isready -U newapi_audit -d postgres"
           --health-interval=10s --health-timeout=5s --health-retries=15
+      clickhouse:
+        image: clickhouse/clickhouse-server:26.8@sha256:a56702852d7c8055a021a42a3a60f49daa49e9204a949ea033e51bb327948648
+        env:
+          CLICKHOUSE_USER: newapi_audit
+          CLICKHOUSE_PASSWORD: recovery_fixture
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1'
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd="clickhouse-client --user newapi_audit --password recovery_fixture --query 'SELECT 1'"
+          --health-interval=10s --health-timeout=5s --health-retries=15
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           ref: ${{ github.sha }}
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version: '1.26.8'
+          go-version: '1.26.11'
           cache-dependency-path: |
             go.sum
             relaykit/go.sum
       - name: Create frontend embed placeholder
         run: mkdir -p web/dist && touch web/dist/index.html
+      - name: Record database versions
+        run: |
+          docker exec ${{ job.services.mysql.id }} mysql -uroot -precovery_fixture -Nse 'SELECT VERSION()'
+          docker exec ${{ job.services.postgres.id }} psql -U newapi_audit -d postgres -Atc 'SELECT version()'
+          docker exec ${{ job.services.clickhouse.id }} clickhouse-client --user newapi_audit --password recovery_fixture --query 'SELECT version()'
       - name: Backend regression and database matrix
         run: go test ./... -count=1 -timeout 20m
       - name: Build backend
