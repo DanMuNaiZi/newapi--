@@ -199,6 +199,47 @@ curl --fail-with-body http://localhost:3000/v1/responses \
 ```bash
 git clone https://github.com/QuantumNous/new-api.git
 cd new-api
+
+# 编辑配置
+nano docker-compose.yml
+
+# 启动服务
+docker-compose up -d
+
+冲拉起来
+docker compose up -d --no-deps --force-recreate new-api
+
+
+docker ps --filter name=new-api
+docker logs new-api --tail 100
+
+cd ~/new-api
+
+# 1. 确认 3001 没被占用
+ss -lntp | grep ':3001' || echo "3001 is free"
+
+# 2. 删除旧测试容器（如果存在）
+docker rm -f new-api-test 2>/dev/null || true
+
+# 3. 从生产 new-api 导出环境变量
+docker inspect new-api \
+  --format='{{range .Config.Env}}{{println .}}{{end}}' \
+  > /tmp/new-api-test.env
+
+# 4. 创建独立测试日志目录
+mkdir -p /root/new-api/logs-test
+
+# 5. 使用指定最新 Digest 启动到 3001
+docker run -d \
+  --name new-api-test \
+  -p 3001:3000 \
+  --network new-api_new-api-network \
+  --env-file /tmp/new-api-test.env \
+  -v /root/new-api/data:/data \
+  -v /root/new-api/logs-test:/app/logs \
+  ghcr.io/danmunaizi/newapi-custom:hide-model-test\
+  --log-dir /app/logs
+
 ```
 
 启动前编辑 `docker-compose.yml`：同时替换数据库、Redis 服务及对应连接串中的示例密码，并设置固定的随机 `SESSION_SECRET`（可用 `openssl rand -hex 32` 生成）。通过 HTTPS 访问控制台时，设置 `SESSION_COOKIE_SECURE=true`，并在 `SESSION_COOKIE_TRUSTED_URL` 中填写控制台对外的精确 HTTPS Origin。
