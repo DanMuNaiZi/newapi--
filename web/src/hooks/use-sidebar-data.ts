@@ -41,10 +41,11 @@ import {
   Wallet,
   Globe2,
   Gift,
+  Workflow,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import type { NavItem, SidebarData } from '@/components/layout/types'
+import type { NavItem, SidebarBadges, SidebarData } from '@/components/layout/types'
 import {
   getSystemSettingsAccess,
   getSystemSettingsLandingPath,
@@ -64,7 +65,7 @@ import { useUserPreviewStore } from '@/stores/user-preview-store'
  * These are shown when the URL does not match any nested sidebar view
  * registered in `layout/lib/sidebar-view-registry.ts`.
  */
-export function useSidebarData(): SidebarData {
+export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
   const previewToken = useUserPreviewStore((state) => state.token)
@@ -152,9 +153,13 @@ export function useSidebarData(): SidebarData {
   }
   if (isRoot) {
     adminItems.push({
-      title: t('Task Plugins'),
+      title: t('Plugins'),
       url: '/task-plugins',
       icon: PlugZap,
+    }, {
+      title: t('Request processing'),
+      url: '/request-processing',
+      icon: Workflow,
     })
   }
   const systemSettingsLandingPath = getSystemSettingsLandingPath(user)
@@ -164,6 +169,7 @@ export function useSidebarData(): SidebarData {
       url: systemSettingsLandingPath,
       activeUrls: ['/system-settings'],
       icon: Settings,
+      badge: badges.modelPricing,
     })
   }
 

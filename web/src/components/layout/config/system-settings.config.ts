@@ -40,6 +40,7 @@ import { getSiteSectionNavItems } from '@/features/system-settings/site/section-
 import type {
   NavGroup,
   SidebarView,
+  SidebarBadges,
   SystemSettingsSidebarAccess,
 } from '../types'
 
@@ -52,7 +53,8 @@ import type {
  */
 export function getSystemSettingsNavGroups(
   t: TFunction,
-  access: SystemSettingsSidebarAccess
+  access: SystemSettingsSidebarAccess,
+  badges: SidebarBadges = {}
 ): NavGroup[] {
   const items: NavGroup['items'] = []
 
@@ -78,7 +80,9 @@ export function getSystemSettingsNavGroups(
     })
   }
 
-  const billingItems = getBillingSectionNavItems(t).filter((item) => {
+  const billingItems = getBillingSectionNavItems(t, {
+    'model-pricing': badges.modelPricing,
+  }).filter((item) => {
     const isPaymentSection = item.url === '/system-settings/billing/payment'
     return isPaymentSection ? access.payment : access.systemSettings
   })
@@ -86,6 +90,7 @@ export function getSystemSettingsNavGroups(
     items.push({
       title: t('Billing & Payment'),
       icon: CreditCard,
+      badge: access.systemSettings ? badges.modelPricing : undefined,
       items: billingItems,
     })
   }

@@ -45,7 +45,7 @@ export function getRedemptionFormSchema(t: TFunction) {
       batch: z.string().max(64),
       source_ref: z.string().max(128),
       remark: z.string().max(255),
-      expired_time: z.date().optional(),
+      expired_time: z.date().nullable(),
       count: z
         .number()
         .min(REDEMPTION_VALIDATION.COUNT_MIN, msg.COUNT_INVALID)
@@ -81,7 +81,7 @@ export type RedemptionFormValues = {
   batch: string
   source_ref: string
   remark: string
-  expired_time?: Date
+  expired_time: Date | null
   count?: number
 }
 
@@ -97,7 +97,7 @@ export const REDEMPTION_FORM_DEFAULT_VALUES: RedemptionFormValues = {
   batch: '',
   source_ref: '',
   remark: '',
-  expired_time: undefined,
+  expired_time: null,
   count: 1,
 }
 
@@ -147,7 +147,7 @@ export function transformRedemptionToFormDefaults(
     expired_time:
       redemption.expired_time > 0
         ? new Date(redemption.expired_time * 1000)
-        : undefined,
+        : null,
     count: 1,
   }
 }

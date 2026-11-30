@@ -81,6 +81,16 @@ jobs:
         run: |
           go test ./... -count=1
           go build ./...
+      - name: Test and build tokenkit independently
+        working-directory: tokenkit
+        run: |
+          go test ./... -count=1
+          go build ./...
+      - name: Test and build pluginkit independently
+        working-directory: pluginkit
+        run: |
+          go test ./... -count=1
+          go build ./...
       - name: Check reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
   frontend:
@@ -95,7 +105,7 @@ jobs:
           ref: ${{ github.sha }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: '1.4.0'
+          bun-version: '1.4.4'
       - run: bun install --frozen-lockfile
       - run: bun run i18n:sync
       - run: bun run typecheck

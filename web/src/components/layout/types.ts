@@ -117,6 +117,14 @@ export type SidebarViewParent = {
 }
 
 /**
+ * Counts shown next to sidebar entries, already formatted for display
+ */
+export type SidebarBadges = {
+  /** Task models whose price needs attention, on the entries leading to model pricing */
+  modelPricing?: string
+}
+
+/**
  * Nested sidebar view configuration
  *
  * A nested view replaces the root navigation when the user enters a
@@ -134,7 +142,8 @@ export type SidebarView = {
   /** Nav group builder, called per render with the active translator */
   getNavGroups: (
     t: TFunction,
-    access: SystemSettingsSidebarAccess
+    access: SystemSettingsSidebarAccess,
+    badges?: SidebarBadges
   ) => NavGroup[]
 }
 

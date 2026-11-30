@@ -2,7 +2,6 @@ package model
 
 import (
 	"errors"
-	"fmt"
 	"strconv"
 
 	"github.com/QuantumNous/new-api/common"
@@ -151,7 +150,7 @@ func SearchRedemptions(keyword string, status string, startIdx int, num int) (re
 
 func GetRedemptionById(id int) (*Redemption, error) {
 	if id == 0 {
-		return nil, errors.New("id 为空！")
+		return nil, common.NewMessage("ID is empty")
 	}
 	redemption := Redemption{Id: id}
 	var err error = nil
@@ -161,10 +160,10 @@ func GetRedemptionById(id int) (*Redemption, error) {
 
 func Redeem(key string, userId int) (outcome RedemptionOutcome, err error) {
 	if key == "" {
-		return outcome, errors.New("未提供兑换码")
+		return outcome, errors.New("redemption code not provided")
 	}
 	if userId == 0 {
-		return outcome, errors.New("无效的 user id")
+		return outcome, errors.New("invalid user id")
 	}
 	redemption := &Redemption{}
 
@@ -176,13 +175,13 @@ func Redeem(key string, userId int) (outcome RedemptionOutcome, err error) {
 	err = DB.Transaction(func(tx *gorm.DB) error {
 		err := lockForUpdate(tx).Where(keyCol+" = ?", key).First(redemption).Error
 		if err != nil {
-			return errors.New("无效的兑换码")
+			return errors.New("invalid redemption code")
 		}
 		if redemption.Status != common.RedemptionCodeStatusEnabled {
-			return errors.New("该兑换码已被使用")
+			return errors.New("redemption code already used")
 		}
 		if redemption.ExpiredTime != 0 && redemption.ExpiredTime < common.GetTimestamp() {
-			return errors.New("该兑换码已过期")
+			return errors.New("redemption code expired")
 		}
 		// Compare-and-swap on status: only the transaction that flips
 		// enabled -> used may credit quota, so a concurrent redeem of the
@@ -198,7 +197,7 @@ func Redeem(key string, userId int) (outcome RedemptionOutcome, err error) {
 			return result.Error
 		}
 		if result.RowsAffected == 0 {
-			return errors.New("该兑换码已被使用")
+			return errors.New("redemption code already used")
 		}
 		outcome.RewardType = redemption.normalizeRewardType()
 		switch outcome.RewardType {
@@ -230,15 +229,15 @@ func Redeem(key string, userId int) (outcome RedemptionOutcome, err error) {
 		}
 	})
 	if err != nil {
-		common.SysError("redemption failed: " + err.Error())
+		common.SysError(common.LogText("redemption failed: %s", err.Error()))
 		return RedemptionOutcome{}, ErrRedeemFailed
 	}
 	if outcome.RewardType == RedemptionRewardSubscription {
-		RecordLog(userId, LogTypeTopup, fmt.Sprintf("redeemed subscription code ID %d", redemption.Id))
+		RecordLog(userId, LogTypeTopup, common.NewMessage("Redeemed subscription code ID {{id}}", map[string]any{"id": redemption.Id}))
 		return outcome, nil
 	}
-	syncCreditUserQuotaCache(userId, outcome.Quota, "redemption")
-	RecordLog(userId, LogTypeTopup, fmt.Sprintf("通过兑换码充值 %s，兑换码ID %d", logger.LogQuota(redemption.Quota), redemption.Id))
+	syncCreditUserQuotaCache(userId, outcome.Quota, common.LogText("redemption"))
+	RecordLog(userId, LogTypeTopup, common.NewMessage("Topped up {{quota}} with a redemption code, code ID {{id}}", map[string]any{"quota": logger.FormatQuota(outcome.Quota), "id": redemption.Id}))
 	return outcome, nil
 }
 
@@ -304,7 +303,7 @@ func (redemption *Redemption) Delete() error {
 
 func DeleteRedemptionById(id int) (err error) {
 	if id == 0 {
-		return errors.New("id 为空！")
+		return common.NewMessage("ID is empty")
 	}
 	redemption := Redemption{Id: id}
 	err = DB.Where(redemption).First(&redemption).Error

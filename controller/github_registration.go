@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
-	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/oauth"
 	"github.com/gin-gonic/gin"
@@ -40,19 +39,19 @@ type githubWhitelistRemarkRequest struct {
 func evaluateGitHubRegistration(oauthUser *oauth.OAuthUser, now time.Time) (githubRegistrationDecision, error) {
 	githubID, err := strconv.ParseInt(oauthUser.ProviderUserID, 10, 64)
 	if err != nil || githubID <= 0 {
-		return githubRegistrationDecision{}, oauth.NewOAuthErrorWithRaw(i18n.MsgOAuthGitHubIdentityUnverified, nil, "GitHub numeric identity is invalid")
+		return githubRegistrationDecision{}, oauth.NewOAuthErrorWithRaw(common.NewMessage("Unable to verify the GitHub account identity or creation date"), "GitHub numeric identity is invalid")
 	}
 
 	entry, err := model.GetGitHubRegistrationWhitelistByGitHubID(oauthUser.ProviderUserID)
 	if err != nil {
-		return githubRegistrationDecision{}, oauth.NewOAuthErrorWithRaw(i18n.MsgOAuthGitHubIdentityUnverified, nil, "failed to verify GitHub whitelist identity")
+		return githubRegistrationDecision{}, oauth.NewOAuthErrorWithRaw(common.NewMessage("Unable to verify the GitHub account identity or creation date"), "failed to verify GitHub whitelist identity")
 	}
 	if entry != nil {
 		return githubRegistrationDecision{CreatedAt: oauthUser.CreatedAt, AgeExempt: true}, nil
 	}
 
 	if oauthUser.CreatedAt <= 0 {
-		return githubRegistrationDecision{}, oauth.NewOAuthErrorWithRaw(i18n.MsgOAuthGitHubIdentityUnverified, nil, "GitHub created_at is missing or invalid")
+		return githubRegistrationDecision{}, oauth.NewOAuthErrorWithRaw(common.NewMessage("Unable to verify the GitHub account identity or creation date"), "GitHub created_at is missing or invalid")
 	}
 
 	minAgeDays := common.GitHubRegistrationMinAgeDays
@@ -62,8 +61,7 @@ func evaluateGitHubRegistration(oauthUser *oauth.OAuthUser, now time.Time) (gith
 	cutoff := now.UTC().AddDate(0, 0, -minAgeDays)
 	if time.Unix(oauthUser.CreatedAt, 0).UTC().After(cutoff) {
 		return githubRegistrationDecision{}, oauth.NewOAuthErrorWithRaw(
-			i18n.MsgOAuthGitHubAccountTooYoung,
-			map[string]any{"Days": minAgeDays},
+			common.NewMessage("The GitHub account must be at least {{days}} days old", map[string]any{"days": minAgeDays}),
 			fmt.Sprintf("GitHub account must be at least %d days old", minAgeDays),
 		)
 	}

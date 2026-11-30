@@ -503,7 +503,7 @@ func verifyRecoveredFeatureTransactions(t *testing.T) {
 					require.True(t, service.RefundTaskQuota(c, task, "failed task"))
 				} else {
 					for range 2 {
-						service.RecalculateTaskQuotaWithResource(c, task, tc.final, &tc.final, "final task charge")
+						service.RecalculateTaskQuotaWithResource(c, task, tc.final, &tc.final, common.NewMessage("final task charge"))
 					}
 				}
 				require.NoError(t, model.DB.First(&event, event.Id).Error)
@@ -600,8 +600,8 @@ func verifyRecoveredFeatureTransactions(t *testing.T) {
 		now := time.Now().Unix()
 		require.NoError(t, model.LOG_DB.Create(&model.Log{UserId: user.Id, ChannelId: channel.Id, CreatedAt: now, Type: model.LogTypeConsume, Quota: 50, ResourceQuota: &resource, RequestId: task.PrivateData.RequestId}).Error)
 		finalResource := 160
-		service.RecalculateTaskQuotaWithResource(context.Background(), task, 80, &finalResource, "matrix settlement")
-		service.RecalculateTaskQuotaWithResource(context.Background(), task, 80, &finalResource, "matrix duplicate settlement")
+		service.RecalculateTaskQuotaWithResource(context.Background(), task, 80, &finalResource, common.NewMessage("matrix settlement"))
+		service.RecalculateTaskQuotaWithResource(context.Background(), task, 80, &finalResource, common.NewMessage("matrix duplicate settlement"))
 		var persisted model.Task
 		require.NoError(t, model.DB.First(&persisted, task.ID).Error)
 		require.NotNil(t, persisted.PrivateData.BillingContext)

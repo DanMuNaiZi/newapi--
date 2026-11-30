@@ -30,14 +30,14 @@ func TestUserPreviewReadOnlySessionBoundaries(t *testing.T) {
 	require.NoError(t, model.DB.Create(other).Error)
 	otherBundle, err := service.CreateLoginSession(other.Id, "password", "127.0.0.1", "preview-test")
 	require.NoError(t, err)
-	require.NoError(t, model.UpdateUserAccessToken(actor.Id, "preview-root-pat"))
+	pat, _ := createScopedAccessToken(t, actor.Id, time.Now().Add(time.Hour).Unix(), "profile:read")
 
 	router := gin.New()
 	router.POST("/api/user/:id/preview", middleware.RootAuth(), StartUserPreview)
 	router.GET("/api/user/self", middleware.UserAuth(), GetSelf)
 	mutations := 0
 	router.POST("/api/user/self", middleware.UserAuth(), func(c *gin.Context) { mutations++; c.Status(http.StatusOK) })
-	router.GET("/api/user/token/status", middleware.UserAuth(), GetAccessTokenStatus)
+	router.GET("/api/user/access_tokens", middleware.UserAuth(), ListAccessTokens)
 	router.GET("/api/channel/", middleware.RootAuth(), func(c *gin.Context) { c.Status(http.StatusOK) })
 	for _, path := range []string{
 		"/api/lottery/self", "/api/lottery/plans/:id/participants/page",
@@ -106,12 +106,12 @@ func TestUserPreviewReadOnlySessionBoundaries(t *testing.T) {
 		status                          int
 	}{
 		{"mutation", "POST", "/api/user/self", bundle.AccessToken, issued.Data.Token, 403},
-		{"credentials", "GET", "/api/user/token/status", bundle.AccessToken, issued.Data.Token, 403},
+		{"credentials", "GET", "/api/user/access_tokens", bundle.AccessToken, issued.Data.Token, 403},
 		{"admin route", "GET", "/api/channel/", bundle.AccessToken, issued.Data.Token, 403},
 		{"tampered", "GET", "/api/user/self", bundle.AccessToken, "x" + issued.Data.Token, 401},
 		{"expired", "GET", "/api/user/self", bundle.AccessToken, expired, 401},
 		{"other actor", "GET", "/api/user/self", otherBundle.AccessToken, issued.Data.Token, 401},
-		{"PAT", "GET", "/api/user/self", "preview-root-pat", issued.Data.Token, 401},
+		{"PAT", "GET", "/api/user/self", pat, issued.Data.Token, 401},
 	} {
 		t.Run(tc.name, func(t *testing.T) { assert.Equal(t, tc.status, request(tc.method, tc.path, tc.auth, tc.token).Code) })
 	}
@@ -139,7 +139,7 @@ func TestUserPreviewReadOnlySessionBoundaries(t *testing.T) {
 
 	// Issuing a preview is a browser-session action, never a PAT capability.
 	require.NoError(t, model.DB.Model(target).Update("status", common.UserStatusEnabled).Error)
-	patStart := request("POST", fmt.Sprintf("/api/user/%d/preview", target.Id), "preview-root-pat", "")
+	patStart := request("POST", fmt.Sprintf("/api/user/%d/preview", target.Id), pat, "")
 	assert.Equal(t, http.StatusUnauthorized, patStart.Code)
 	assert.NotContains(t, patStart.Body.String(), `"token"`)
 	revoked, err := model.RevokeUserSession(actor.Id, bundle.Session.SID, "preview test revoked")

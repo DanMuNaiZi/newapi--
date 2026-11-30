@@ -35,7 +35,7 @@ const baseValues: RedemptionFormValues = {
   batch: ' batch-1 ',
   source_ref: ' admin ',
   remark: ' note ',
-  expired_time: undefined,
+  expired_time: null,
   count: 2,
 }
 
