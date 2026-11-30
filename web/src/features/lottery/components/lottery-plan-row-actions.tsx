@@ -39,9 +39,9 @@ type LotteryPlanRowActionsProps = {
   cancelPending: boolean
   drawPending: boolean
   plan: LotteryPlan
-  onCancel: (plan: LotteryPlan) => void
-  onDraw: (plan: LotteryPlan) => void
-  onEdit: (plan: LotteryPlan) => void
+  onCancel?: (plan: LotteryPlan) => void
+  onDraw?: (plan: LotteryPlan) => void
+  onEdit?: (plan: LotteryPlan) => void
   onView: (plan: LotteryPlan, tab: LotteryDetailsTab) => void
 }
 
@@ -99,37 +99,45 @@ export function LotteryPlanRowActions(props: LotteryPlanRowActionsProps) {
         <TooltipContent>{t('Lottery results')}</TooltipContent>
       </Tooltip>
 
-      <DataTableRowActionMenu ariaLabel={t('Open menu')} modal={false}>
-        <DropdownMenuItem
-          disabled={!canManage}
-          onClick={() => props.onEdit(props.plan)}
-        >
-          {t('Edit')}
-          <DropdownMenuShortcut>
-            <Pencil size={16} />
-          </DropdownMenuShortcut>
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={props.drawPending || props.plan.status !== 'open'}
-          onClick={() => props.onDraw(props.plan)}
-        >
-          {t('Draw now')}
-          <DropdownMenuShortcut>
-            <Play size={16} />
-          </DropdownMenuShortcut>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={props.cancelPending || !canManage}
-          onClick={() => props.onCancel(props.plan)}
-          className='text-destructive focus:text-destructive'
-        >
-          {t('Cancel')}
-          <DropdownMenuShortcut>
-            <XCircle size={16} />
-          </DropdownMenuShortcut>
-        </DropdownMenuItem>
-      </DataTableRowActionMenu>
+      {(props.onEdit || props.onDraw || props.onCancel) && (
+        <DataTableRowActionMenu ariaLabel={t('Open menu')} modal={false}>
+          {props.onEdit && (
+            <DropdownMenuItem
+              disabled={!canManage}
+              onClick={() => props.onEdit?.(props.plan)}
+            >
+              {t('Edit')}
+              <DropdownMenuShortcut>
+                <Pencil size={16} />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+          )}
+          {props.onDraw && (
+            <DropdownMenuItem
+              disabled={props.drawPending || props.plan.status !== 'open'}
+              onClick={() => props.onDraw?.(props.plan)}
+            >
+              {t('Draw now')}
+              <DropdownMenuShortcut>
+                <Play size={16} />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+          )}
+          {props.onDraw && props.onCancel && <DropdownMenuSeparator />}
+          {props.onCancel && (
+            <DropdownMenuItem
+              disabled={props.cancelPending || !canManage}
+              onClick={() => props.onCancel?.(props.plan)}
+              className='text-destructive focus:text-destructive'
+            >
+              {t('Cancel')}
+              <DropdownMenuShortcut>
+                <XCircle size={16} />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+          )}
+        </DataTableRowActionMenu>
+      )}
     </div>
   )
 }

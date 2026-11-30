@@ -24,6 +24,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
 import {
@@ -34,10 +35,16 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createElement } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
+import { AppSidebar } from '@/components/layout/components/app-sidebar'
+import { SidebarProvider } from '@/components/ui/sidebar'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { LayoutProvider } from '@/context/layout-provider'
 import { Lotteries } from '@/features/lottery'
+import { LotteryAdmin } from '@/features/lottery/admin'
 import { LotteryDashboardPanel } from '@/features/lottery/components/lottery-dashboard-panel'
 import type { LotteryPlan, LotterySelfResult } from '@/features/lottery/types'
 import { api } from '@/lib/api'
@@ -45,6 +52,7 @@ import { createAppQueryClient } from '@/lib/query-client'
 import { useAuthStore, type AuthUser } from '@/stores/auth-store'
 import { useUserPreviewStore } from '@/stores/user-preview-store'
 
+import { Route as AdminRoute } from './admin'
 import { Route } from './index'
 
 test('parses lottery plan IDs from URL search strings', () => {
@@ -132,6 +140,12 @@ beforeEach(() => {
     } else if (method === 'put') {
       participantWeight = data.weight
       payload = undefined
+    } else if (url === '/api/lottery/admin/plans') {
+      payload = includePlans ? [planForUser()] : []
+    } else if (url === '/api/option/model_pricing/issues' || url === '/api/subscription/admin/plans') {
+      payload = []
+    } else if (url === '/api/group/') {
+      payload = ['default']
     } else if (url === '/api/lottery/self') {
       payload = includePlans
         ? [
@@ -224,11 +238,18 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function renderLotteryRoute(path: string) {
+function LotteryTestLayout() {
+  return createElement(LayoutProvider, {
+    children: createElement(SidebarProvider, null, createElement(AppSidebar), createElement(Outlet)),
+  })
+}
+
+async function renderLotteryRoute(path: string, withSidebar = false) {
   const client = createAppQueryClient()
   client.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } })
   clients.push(client)
-  const root = createRootRoute()
+  client.setQueryData(['status'], { SidebarModulesAdmin: '' })
+  const root = createRootRoute({ component: withSidebar ? LotteryTestLayout : Outlet })
   const auth = createRoute({ getParentRoute: () => root, id: '_authenticated' })
   const lottery = createRoute({
     getParentRoute: () => auth,
@@ -246,8 +267,22 @@ async function renderLotteryRoute(path: string) {
     path: 'dashboard',
     component: LotteryDashboardPanel,
   })
+  const admin = createRoute({
+    getParentRoute: () => auth,
+    path: 'lotteries/admin',
+    beforeLoad: AdminRoute.options.beforeLoad,
+    component: LotteryAdmin,
+  })
+  const denied = createRoute({
+    getParentRoute: () => root,
+    path: '/403',
+    component: () => createElement('p', null, 'Denied'),
+  })
   const router = createRouter({
-    routeTree: root.addChildren([auth.addChildren([lottery, dashboard])]),
+    routeTree: root.addChildren([
+      auth.addChildren([lottery, dashboard, admin]),
+      denied,
+    ]),
     history: createMemoryHistory({ initialEntries: [path] }),
     scrollRestoration: false,
   })
@@ -256,7 +291,7 @@ async function renderLotteryRoute(path: string) {
     createElement(
       QueryClientProvider,
       { client },
-      createElement(RouterProvider, { router })
+      createElement(TooltipProvider, null, createElement(RouterProvider, { router }))
     )
   )
   return { client, router }
@@ -473,4 +508,95 @@ test('LotteryOperate permits participant edits from the administrator detail vie
       }),
     ])
   )
+})
+
+test.each([
+  { read: false, write: false, operate: false },
+  { read: true, write: false, operate: false },
+  { read: true, write: true, operate: false },
+  { read: true, write: false, operate: true },
+])(
+  'delegated lottery management obeys $read/$write/$operate',
+  async (lottery) => {
+    const user = userEvent.setup()
+    useAuthStore.getState().auth.setUser({
+      id: 72,
+      username: 'lottery-manager',
+      role: 5,
+      permissions: { admin_permissions: { lottery } },
+    })
+    await renderLotteryRoute(lottery.read ? '/dashboard' : '/lotteries/admin', true)
+    if (!lottery.read) {
+      expect(await screen.findByText('Denied')).toBeVisible()
+      expect(screen.queryByRole('link', { name: 'Lottery Management' })).not.toBeInTheDocument()
+      expect(requests.some(({ url }) => url === '/api/lottery/admin/plans')).toBe(false)
+      return
+    }
+    await user.click(await screen.findByRole('link', { name: 'Lottery Management' }))
+    expect(await screen.findByRole('heading', { name: 'Lottery Management' })).toBeVisible()
+    const row = await screen.findByRole('row', { name: /Lottery for user 72/ })
+    expect(within(row).getByRole('button', { name: 'View lottery details' })).toBeEnabled()
+    expect(screen.queryAllByRole('button', { name: 'Create lottery plan' })).toHaveLength(lottery.write ? 1 : 0)
+    const menu = within(row).queryByRole('button', { name: 'Open menu' })
+    if (lottery.write || lottery.operate) {
+      await user.click(within(row).getByRole('button', { name: 'Open menu' }))
+      const actions = within(await screen.findByRole('menu'))
+      expect(actions.queryAllByRole('menuitem', { name: 'Edit' })).toHaveLength(lottery.write ? 1 : 0)
+      for (const name of ['Draw now', 'Cancel']) {
+        expect(actions.queryAllByRole('menuitem', { name })).toHaveLength(lottery.operate ? 1 : 0)
+      }
+      if (lottery.write) {
+        await user.click(actions.getByRole('menuitem', { name: 'Edit' }))
+        expect(await screen.findByRole('dialog', { name: 'Edit lottery plan' })).toBeVisible()
+      }
+    } else {
+      expect(menu).not.toBeInTheDocument()
+    }
+  }
+)
+
+test('root can create from an empty table; a read-only preview cannot open the management URL', async () => {
+  includePlans = false
+  useAuthStore.getState().auth.setUser({ id: 10, username: 'root', role: 100 })
+  const user = userEvent.setup()
+  const { router } = await renderLotteryRoute('/lotteries/admin', true)
+  expect(await screen.findByRole('heading', { name: 'Lottery Management' })).toBeVisible()
+  expect(await screen.findByText('No lottery plans found')).toBeVisible()
+  const emptyTable = within(screen.getByRole('table'))
+  const create = emptyTable.getByRole('button', { name: 'Create lottery plan' })
+  expect(screen.getAllByRole('button', { name: 'Create lottery plan' })).toHaveLength(2)
+  await user.click(create)
+  expect(await screen.findByRole('dialog', { name: 'Create lottery plan' })).toBeVisible()
+  await act(async () => {
+    useUserPreviewStore.getState().start('preview-17', 2_000_000_000, { id: 17, username: 'target' })
+  })
+  await waitFor(() => expect(router.state.location.pathname).toBe('/403'))
+  expect(screen.queryByRole('link', { name: 'Lottery Management' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  await act(async () => { await router.navigate({ to: '/lotteries/admin' }) })
+  expect(await screen.findByText('Denied')).toBeVisible()
+  expect(requests.filter(({ url, preview }) => preview && url.includes('/lottery/admin/'))).toHaveLength(0)
+})
+
+test('revoking lottery grants removes the open editor, the empty-state action and finally the admin page', async () => {
+  includePlans = false
+  const operator = { id: 72, username: 'lottery-manager', role: 5 }
+  useAuthStore.getState().auth.setUser({ ...operator, permissions: { admin_permissions: { lottery: { read: true, write: true } } } })
+  const user = userEvent.setup()
+  const { router, client } = await renderLotteryRoute('/lotteries/admin', true)
+  await screen.findByText('No lottery plans found')
+  await user.click(within(screen.getByRole('table')).getByRole('button', { name: 'Create lottery plan' }))
+  await screen.findByRole('dialog', { name: 'Create lottery plan' })
+  await act(async () => { useAuthStore.getState().auth.setUser({ ...operator, permissions: { admin_permissions: { lottery: { read: true } } } }) })
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByRole('heading', { name: 'Lottery Management' })).toBeVisible()
+  expect(screen.getByText('No lottery plans found')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Create lottery plan' })).not.toBeInTheDocument()
+  const reads = requests.filter(({ url }) => url === '/api/lottery/admin/plans').length
+  await act(async () => { useAuthStore.getState().auth.setUser(operator) })
+  await waitFor(() => expect(router.state.location.pathname).toBe('/403'))
+  expect(await screen.findByText('Denied')).toBeVisible()
+  expect(screen.queryByRole('link', { name: 'Lottery Management' })).not.toBeInTheDocument()
+  await act(async () => { await client.invalidateQueries({ queryKey: ['lottery', 'admin', 'plans'] }) })
+  expect(requests.filter(({ url }) => url === '/api/lottery/admin/plans')).toHaveLength(reads)
 })

@@ -24,6 +24,12 @@ import { toast } from 'sonner'
 
 import { SectionPageLayout } from '@/components/layout'
 import { Button } from '@/components/ui/button'
+import {
+  ADMIN_PERMISSION_ACTIONS,
+  ADMIN_PERMISSION_RESOURCES,
+  hasPermission,
+} from '@/lib/admin-permissions'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { cancelLotteryPlan, drawLotteryPlan, getAdminLotteryPlans } from './api'
 import { LotteryPlanCreateDrawer } from './components/lottery-plan-create-drawer'
@@ -37,6 +43,22 @@ import type { LotteryPlan } from './types'
 
 export function LotteryAdmin() {
   const { t } = useTranslation()
+  const user = useAuthStore((state) => state.auth.user)
+  const canRead = hasPermission(
+    user,
+    ADMIN_PERMISSION_RESOURCES.LOTTERY,
+    ADMIN_PERMISSION_ACTIONS.READ
+  )
+  const canWrite = hasPermission(
+    user,
+    ADMIN_PERMISSION_RESOURCES.LOTTERY,
+    ADMIN_PERMISSION_ACTIONS.WRITE
+  )
+  const canOperate = hasPermission(
+    user,
+    ADMIN_PERMISSION_RESOURCES.LOTTERY,
+    ADMIN_PERMISSION_ACTIONS.OPERATE
+  )
   const queryClient = useQueryClient()
   const [createOpen, setCreateOpen] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -47,6 +69,7 @@ export function LotteryAdmin() {
   const plansQuery = useQuery({
     queryKey: ['lottery', 'admin', 'plans'],
     queryFn: getAdminLotteryPlans,
+    enabled: canRead,
   })
   const plans = plansQuery.data?.success ? (plansQuery.data.data ?? []) : []
 
@@ -105,6 +128,8 @@ export function LotteryAdmin() {
     cancelMutation.mutate(plan.id)
   }
 
+  if (!canRead) return null
+
   return (
     <>
       <SectionPageLayout fixedContent>
@@ -112,10 +137,12 @@ export function LotteryAdmin() {
           {t('Lottery Management')}
         </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
-          <Button size='sm' onClick={() => setCreateOpen(true)}>
-            <Plus />
-            {t('Create lottery plan')}
-          </Button>
+          {canWrite && (
+            <Button size='sm' onClick={() => setCreateOpen(true)}>
+              <Plus />
+              {t('Create lottery plan')}
+            </Button>
+          )}
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
           <LotteryPlansTable
@@ -124,16 +151,19 @@ export function LotteryAdmin() {
             isFetching={plansQuery.isFetching}
             cancelPending={cancelMutation.isPending}
             drawPending={drawMutation.isPending}
-            onCreate={() => setCreateOpen(true)}
+            onCreate={canWrite ? () => setCreateOpen(true) : undefined}
             onView={viewPlan}
-            onEdit={setEditingPlan}
-            onDraw={requestManualDraw}
-            onCancel={requestCancel}
+            onEdit={canWrite ? setEditingPlan : undefined}
+            onDraw={canOperate ? requestManualDraw : undefined}
+            onCancel={canOperate ? requestCancel : undefined}
           />
         </SectionPageLayout.Content>
       </SectionPageLayout>
 
-      <LotteryPlanCreateDrawer open={createOpen} onOpenChange={setCreateOpen} />
+      <LotteryPlanCreateDrawer
+        open={canWrite && createOpen}
+        onOpenChange={setCreateOpen}
+      />
       <LotteryPlanDetailsDrawer
         open={detailsOpen}
         plan={selectedPlan}
@@ -141,7 +171,7 @@ export function LotteryAdmin() {
         onOpenChange={setDetailsOpen}
       />
       <LotteryPlanEditDrawer
-        open={editingPlan !== null}
+        open={canWrite && editingPlan !== null}
         plan={editingPlan}
         onOpenChange={(open) => {
           if (!open) setEditingPlan(null)

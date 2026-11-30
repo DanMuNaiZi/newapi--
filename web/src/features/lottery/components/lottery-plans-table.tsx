@@ -48,10 +48,10 @@ type LotteryPlansTableProps = {
   isFetching: boolean
   isLoading: boolean
   plans: LotteryPlan[]
-  onCancel: (plan: LotteryPlan) => void
-  onCreate: () => void
-  onDraw: (plan: LotteryPlan) => void
-  onEdit: (plan: LotteryPlan) => void
+  onCancel?: (plan: LotteryPlan) => void
+  onCreate?: () => void
+  onDraw?: (plan: LotteryPlan) => void
+  onEdit?: (plan: LotteryPlan) => void
   onView: (plan: LotteryPlan, tab: LotteryDetailsTab) => void
 }
 
@@ -250,10 +250,12 @@ export function LotteryPlansTable(props: LotteryPlansTableProps) {
             'No lottery plans match the selected view or search.'
           )}
           emptyAction={
-            <Button size='sm' onClick={props.onCreate}>
-              <Plus />
-              {t('Create lottery plan')}
-            </Button>
+            props.onCreate && (
+              <Button size='sm' onClick={props.onCreate}>
+                <Plus />
+                {t('Create lottery plan')}
+              </Button>
+            )
           }
           skeletonKeyPrefix='lottery-plans-skeleton'
           applyHeaderSize
