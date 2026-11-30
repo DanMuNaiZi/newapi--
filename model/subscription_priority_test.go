@@ -57,6 +57,10 @@ func TestPreConsumeUserSubscriptionUsesPlanPriorityBeforeExpiry(t *testing.T) {
 
 func TestResetUserSubscriptionConsumePriorityRestoresPlanPriority(t *testing.T) {
 	truncateTables(t)
+	require.NoError(t, DB.AutoMigrate(&SubscriptionPreConsumeRecord{}))
+	t.Cleanup(func() {
+		require.NoError(t, DB.Where("request_id = ?", "priority-reset").Delete(&SubscriptionPreConsumeRecord{}).Error)
+	})
 
 	now := GetDBTimestamp()
 	planPriorityOne := 1
