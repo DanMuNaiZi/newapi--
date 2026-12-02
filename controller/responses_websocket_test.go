@@ -289,18 +289,23 @@ type responsesWSBillingTest struct {
 	gatewayURL   string
 }
 
+// The one-second idle timeout under test fires before the gateway finishes
+// recording the channel error and settling the charge. Allow those writes and
+// the terminal frame to complete before the fixture releases its database.
+const responsesWSTestIODeadline = 20 * time.Second
+
 func (fixture *responsesWSBillingTest) closeAndWait(t *testing.T) {
 	t.Helper()
 	_ = fixture.client.Close()
 	select {
 	case <-fixture.done:
-	case <-time.After(3 * time.Second):
+	case <-time.After(responsesWSTestIODeadline):
 		t.Error("gateway handler did not stop after closing its client")
 	}
 	if fixture.connections.Load() > 0 {
 		select {
 		case <-fixture.upstreamDone:
-		case <-time.After(3 * time.Second):
+		case <-time.After(responsesWSTestIODeadline):
 			t.Error("upstream connection was not closed")
 		}
 	}
@@ -507,6 +512,15 @@ func TestResponsesInterruptedStreamHealth(t *testing.T) {
 			requests, successes := waitPerfCounters(t, 1)
 			assert.Equal(t, int64(1), requests)
 			assert.Zero(t, successes)
+			var timedOutLog model.Log
+			require.NoError(t, model.LOG_DB.Where("user_id = ? AND type = ?", fixture.user.Id, model.LogTypeConsume).First(&timedOutLog).Error)
+			var status struct {
+				Stream struct {
+					EndReason string `json:"end_reason"`
+				} `json:"stream_status"`
+			}
+			require.NoError(t, common.UnmarshalJsonStr(timedOutLog.Other, &status))
+			assert.Equal(t, "timeout", status.Stream.EndReason)
 		})
 	}
 }
@@ -643,7 +657,7 @@ func TestResponsesWebSocketUnattributedUpstreamErrorsUseChannelPolicy(t *testing
 
 func readResponsesWSTestEvent(t *testing.T, client *websocket.Conn) map[string]any {
 	t.Helper()
-	require.NoError(t, client.SetReadDeadline(time.Now().Add(3*time.Second)))
+	require.NoError(t, client.SetReadDeadline(time.Now().Add(responsesWSTestIODeadline)))
 	_, data, err := client.ReadMessage()
 	require.NoError(t, err)
 	var event map[string]any
