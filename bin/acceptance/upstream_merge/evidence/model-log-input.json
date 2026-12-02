@@ -1,0 +1,13 @@
+{
+  "closed_databases": {
+    "baseline-input.sqlite": "578b678b01bbf7c065428264c6bcdb9802ed3cc2e193f710e750335ff8c6d6a6",
+    "upgrade-input.sqlite": "578b678b01bbf7c065428264c6bcdb9802ed3cc2e193f710e750335ff8c6d6a6"
+  },
+  "source_sha256": "8d35685a875376f781a7183b170cf1b2a71d11a1004c5d1b276241fbcc9b0136",
+  "baseline_binary_sha256": "4aa4771564a807641b13e0197116c6a8e970e478a7dc05edd5ef4d00b4e43287",
+  "samples": {
+    "2": "202612020712084923651008268d9d6R6VauqGp",
+    "5": "202612020712085034451008268d9d6ghlABugZ",
+    "legacy": "acceptance-historical-flat-model"
+  }
+}

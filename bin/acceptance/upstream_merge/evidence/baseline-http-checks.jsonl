@@ -1,0 +1,275 @@
+{"check":"sealed input digest matches the manifest","pass":true,"sha256":"578b678b01bbf7c065428264c6bcdb9802ed3cc2e193f710e750335ff8c6d6a6"}
+{"check":"gateway started","pass":true,"loopback_port":18751,"ready_wait_seconds":1.03}
+{"check":"login r1","pass":true,"actor":"r1","method":"POST","route":"/api/user/login","phase":"http","http":200,"success":true}
+{"check":"login identity r1","pass":true,"actor":"r1","role":100,"user_id":1,"refresh_cookie_present":true}
+{"check":"login r2","pass":true,"actor":"r2","method":"POST","route":"/api/user/login","phase":"http","http":200,"success":true}
+{"check":"login identity r2","pass":true,"actor":"r2","role":100,"user_id":2,"refresh_cookie_present":true}
+{"check":"login admin","pass":true,"actor":"admin","method":"POST","route":"/api/user/login","phase":"http","http":200,"success":true}
+{"check":"login identity admin","pass":true,"actor":"admin","role":10,"user_id":3,"refresh_cookie_present":true}
+{"check":"login d1","pass":true,"actor":"d1","method":"POST","route":"/api/user/login","phase":"http","http":200,"success":true}
+{"check":"login identity d1","pass":true,"actor":"d1","role":5,"user_id":4,"refresh_cookie_present":true}
+{"check":"login d2","pass":true,"actor":"d2","method":"POST","route":"/api/user/login","phase":"http","http":200,"success":true}
+{"check":"login identity d2","pass":true,"actor":"d2","role":5,"user_id":5,"refresh_cookie_present":true}
+{"check":"login a","pass":true,"actor":"a","method":"POST","route":"/api/user/login","phase":"http","http":200,"success":true}
+{"check":"login identity a","pass":true,"actor":"a","role":1,"user_id":6,"refresh_cookie_present":true}
+{"check":"login b","pass":true,"actor":"b","method":"POST","route":"/api/user/login","phase":"http","http":200,"success":true}
+{"check":"login identity b","pass":true,"actor":"b","role":1,"user_id":7,"refresh_cookie_present":true}
+{"check":"open Root permission catalog","pass":true,"actor":"r1","method":"GET","route":"/api/authz/catalog","phase":"http","http":200,"success":true}
+{"check":"permission resource catalog returned","pass":true,"actor":"r1"}
+{"check":"open Root permission catalog","pass":true,"actor":"r2","method":"GET","route":"/api/authz/catalog","phase":"http","http":200,"success":true}
+{"check":"permission resource catalog returned","pass":true,"actor":"r2"}
+{"check":"Root-only editor denied","pass":true,"actor":"admin","method":"GET","route":"/api/authz/catalog","phase":"http","http":403,"success":false,"code":"AUTH_INSUFFICIENT_PRIVILEGE","reason_indicators":["permission"]}
+{"check":"Root-only editor denied","pass":true,"actor":"d1","method":"GET","route":"/api/authz/catalog","phase":"http","http":403,"success":false,"code":"AUTH_INSUFFICIENT_PRIVILEGE","reason_indicators":["permission"]}
+{"check":"Root-only editor denied","pass":true,"actor":"d2","method":"GET","route":"/api/authz/catalog","phase":"http","http":403,"success":false,"code":"AUTH_INSUFFICIENT_PRIVILEGE","reason_indicators":["permission"]}
+{"check":"Root-only editor denied","pass":true,"actor":"a","method":"GET","route":"/api/authz/catalog","phase":"http","http":403,"success":false,"code":"AUTH_INSUFFICIENT_PRIVILEGE","reason_indicators":["permission"]}
+{"check":"legacy administrator reads users","pass":true,"actor":"admin","method":"GET","route":"/api/user/","phase":"http","http":200,"success":true}
+{"check":"legacy administrator explicit deny lottery","pass":true,"actor":"admin","method":"GET","route":"/api/lottery/admin/plans","phase":"http","http":403,"success":false,"reason_indicators":["permission"]}
+{"check":"legacy admin capability document","pass":true,"actor":"admin","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"legacy admin effective capabilities","pass":true,"actor":"admin","observed":{"lottery.read":false,"user.read":true}}
+{"check":"first delegate initial capability document","pass":true,"actor":"d1","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"first delegate initial effective capabilities","pass":true,"actor":"d1","observed":{"lottery.read":true,"user.read":true,"redemption.write":false}}
+{"check":"second delegate initial capability document","pass":true,"actor":"d2","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"second delegate initial effective capabilities","pass":true,"actor":"d2","observed":{"redemption.read":true,"subscription.read":true,"lottery.read":false}}
+{"check":"initial d1 user list allowed","pass":true,"actor":"d1","method":"GET","route":"/api/user/","phase":"http","http":200,"success":true}
+{"check":"initial d1 draw list allowed","pass":true,"actor":"d1","method":"GET","route":"/api/lottery/admin/plans","phase":"http","http":200,"success":true}
+{"check":"initial d2 redemption list allowed","pass":true,"actor":"d2","method":"GET","route":"/api/redemption/","phase":"http","http":200,"success":true}
+{"check":"initial d2 draw list denied","pass":true,"actor":"d2","method":"GET","route":"/api/lottery/admin/plans","phase":"http","http":403,"success":false,"reason_indicators":["permission"]}
+{"check":"ordinary user denied management","pass":true,"actor":"a","method":"GET","route":"/api/user/","phase":"http","http":403,"success":false,"code":"AUTH_INSUFFICIENT_PRIVILEGE","reason_indicators":["permission"]}
+{"check":"d1 without redemption permission","pass":true,"actor":"d1","method":"GET","route":"/api/redemption/","phase":"http","http":403,"success":false,"reason_indicators":["permission"]}
+{"check":"read management form root grants read only","pass":true,"actor":"r2","method":"GET","route":"/api/user/4","phase":"http","http":200,"success":true}
+{"check":"management proof contract root grants read only","pass":true,"actor":"r2","target_id":4,"method":"PUT","route":"/api/user/","expected_step_up":false,"proof_required":false,"http":200,"success":true}
+{"check":"d1 now reads redemption records","pass":true,"actor":"d1","method":"GET","route":"/api/redemption/","phase":"http","http":200,"success":true}
+{"check":"read-only d1 cannot issue code","pass":true,"actor":"d1","method":"POST","route":"/api/redemption/","phase":"http","http":403,"success":false,"reason_indicators":["permission"]}
+{"check":"read management form root grants one write operation","pass":true,"actor":"r1","method":"GET","route":"/api/user/4","phase":"http","http":200,"success":true}
+{"check":"management proof contract root grants one write operation","pass":true,"actor":"r1","target_id":4,"method":"PUT","route":"/api/user/","expected_step_up":false,"proof_required":false,"http":200,"success":true}
+{"check":"temporarily authorized d1 issues real code","pass":true,"actor":"d1","method":"POST","route":"/api/redemption/","phase":"http","http":200,"success":true}
+{"check":"exactly one code was issued by delegate","pass":true,"issued_count":1}
+{"check":"read management form root revokes temporary read and write","pass":true,"actor":"r1","method":"GET","route":"/api/user/4","phase":"http","http":200,"success":true}
+{"check":"management proof contract root revokes temporary read and write","pass":true,"actor":"r1","target_id":4,"method":"PUT","route":"/api/user/","expected_step_up":false,"proof_required":false,"http":200,"success":true}
+{"check":"same d1 session loses read immediately","pass":true,"actor":"d1","method":"GET","route":"/api/redemption/","phase":"http","http":403,"success":false,"reason_indicators":["permission"]}
+{"check":"same d1 session loses write immediately","pass":true,"actor":"d1","method":"POST","route":"/api/redemption/","phase":"http","http":403,"success":false,"reason_indicators":["permission"]}
+{"check":"d1 original separate resource still available","pass":true,"actor":"d1","method":"GET","route":"/api/lottery/admin/plans","phase":"http","http":200,"success":true}
+{"check":"d2 permissions survive d1 revocation","pass":true,"actor":"d2","method":"GET","route":"/api/redemption/","phase":"http","http":200,"success":true}
+{"check":"d2 still lacks lottery read","pass":true,"actor":"d2","method":"GET","route":"/api/lottery/admin/plans","phase":"http","http":403,"success":false,"reason_indicators":["permission"]}
+{"check":"start account preview a","pass":true,"actor":"r1","method":"POST","route":"/api/user/6/preview","phase":"http","http":200,"success":true}
+{"check":"preview returned intended target and expiry","pass":true,"target_id":6,"actor":"r1"}
+{"check":"read preview identity","pass":true,"actor":"r1","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"preview identity and balance match fixture","pass":true,"actor":"r1","target":"a","user_id":6,"quota":45000}
+{"check":"read target lottery history through preview","pass":true,"actor":"r1","method":"GET","route":"/api/lottery/results/self","phase":"http","http":200,"success":true}
+{"check":"preview sees only target history","pass":true,"target":"a"}
+{"check":"read affiliate page through preview","pass":true,"actor":"r1","method":"GET","route":"/api/user/aff","phase":"http","http":200,"success":true}
+{"check":"preview invitation matches current target","pass":true,"target":"a","blank":true}
+{"check":"preview blocks claim","pass":true,"actor":"r1","method":"POST","route":"/api/lottery/results/1/claim","phase":"http","http":403,"success":false}
+{"check":"preview blocks profile save","pass":true,"actor":"r1","method":"PUT","route":"/api/user/self","phase":"http","http":403,"success":false}
+{"check":"preview blocks wallet redemption","pass":true,"actor":"r1","method":"POST","route":"/api/user/topup","phase":"http","http":403,"success":false}
+{"check":"preview blocks session management read","pass":true,"actor":"r1","method":"GET","route":"/api/user/sessions","phase":"http","http":403,"success":false}
+{"check":"exit preview and read current Root","pass":true,"actor":"r1","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"Root identity restored after preview","pass":true,"user_id":1,"role":100}
+{"check":"start account preview b","pass":true,"actor":"r1","method":"POST","route":"/api/user/7/preview","phase":"http","http":200,"success":true}
+{"check":"preview returned intended target and expiry","pass":true,"target_id":7,"actor":"r1"}
+{"check":"read preview identity","pass":true,"actor":"r1","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"preview identity and balance match fixture","pass":true,"actor":"r1","target":"b","user_id":7,"quota":0}
+{"check":"read target lottery history through preview","pass":true,"actor":"r1","method":"GET","route":"/api/lottery/results/self","phase":"http","http":200,"success":true}
+{"check":"preview sees only target history","pass":true,"target":"b"}
+{"check":"read affiliate page through preview","pass":true,"actor":"r1","method":"GET","route":"/api/user/aff","phase":"http","http":200,"success":true}
+{"check":"preview invitation matches current target","pass":true,"target":"b","blank":false}
+{"check":"exit preview and read current Root","pass":true,"actor":"r1","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"Root identity restored after preview","pass":true,"user_id":1,"role":100}
+{"check":"start account preview a","pass":true,"actor":"r2","method":"POST","route":"/api/user/6/preview","phase":"http","http":200,"success":true}
+{"check":"preview returned intended target and expiry","pass":true,"target_id":6,"actor":"r2"}
+{"check":"read preview identity","pass":true,"actor":"r2","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"preview identity and balance match fixture","pass":true,"actor":"r2","target":"a","user_id":6,"quota":45000}
+{"check":"read target lottery history through preview","pass":true,"actor":"r2","method":"GET","route":"/api/lottery/results/self","phase":"http","http":200,"success":true}
+{"check":"preview sees only target history","pass":true,"target":"a"}
+{"check":"read affiliate page through preview","pass":true,"actor":"r2","method":"GET","route":"/api/user/aff","phase":"http","http":200,"success":true}
+{"check":"preview invitation matches current target","pass":true,"target":"a","blank":true}
+{"check":"preview blocks claim","pass":true,"actor":"r2","method":"POST","route":"/api/lottery/results/1/claim","phase":"http","http":403,"success":false}
+{"check":"preview blocks profile save","pass":true,"actor":"r2","method":"PUT","route":"/api/user/self","phase":"http","http":403,"success":false}
+{"check":"preview blocks wallet redemption","pass":true,"actor":"r2","method":"POST","route":"/api/user/topup","phase":"http","http":403,"success":false}
+{"check":"preview blocks session management read","pass":true,"actor":"r2","method":"GET","route":"/api/user/sessions","phase":"http","http":403,"success":false}
+{"check":"exit preview and read current Root","pass":true,"actor":"r2","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"Root identity restored after preview","pass":true,"user_id":2,"role":100}
+{"check":"non-Root cannot initiate preview","pass":true,"actor":"admin","method":"POST","route":"/api/user/7/preview","phase":"http","http":403,"success":false,"code":"AUTH_INSUFFICIENT_PRIVILEGE","reason_indicators":["permission"]}
+{"check":"non-Root cannot initiate preview","pass":true,"actor":"d1","method":"POST","route":"/api/user/7/preview","phase":"http","http":403,"success":false,"code":"AUTH_INSUFFICIENT_PRIVILEGE","reason_indicators":["permission"]}
+{"check":"non-Root cannot initiate preview","pass":true,"actor":"a","method":"POST","route":"/api/user/7/preview","phase":"http","http":403,"success":false,"code":"AUTH_INSUFFICIENT_PRIVILEGE","reason_indicators":["permission"]}
+{"check":"check untouched A after preview","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"empty invitation and A wallet unchanged after preview","pass":true,"invitation_blank":true,"wallet":45000}
+{"check":"current purchase catalog","pass":true,"actor":"a","method":"GET","route":"/api/subscription/plans","phase":"http","http":200,"success":true}
+{"check":"live plan is updated and purchase cap one","pass":true,"duration_days":7,"quota":9999,"cap":1}
+{"check":"A active original paid subscription","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"A wallet before code","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"ordinary purchase still blocked by plan cap","pass":true,"actor":"a","method":"POST","route":"/api/subscription/balance/pay","phase":"http","http":200,"success":false,"reason_indicators":["already_or_state","limit","purchase_limit"]}
+{"check":"ordinary purchase explicitly reports cap","pass":true,"cap_recognized":true}
+{"check":"redeem historical subscription after purchase limit","pass":true,"actor":"a","method":"POST","route":"/api/user/topup","phase":"http","http":200,"success":true}
+{"check":"A subscription after reward","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"A wallet after historical subscription code","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"old code grants exactly one original subscription with zero wallet change","pass":true,"instance_delta":1,"wallet_delta":0,"awarded_quota":4321,"duration_seconds":259200,"source":"redemption"}
+{"check":"second redemption of consumed subscription code rejected","pass":true,"actor":"a","method":"POST","route":"/api/user/topup","phase":"http","http":200,"success":false,"reason_indicators":["redeem_failed"]}
+{"check":"redeem historical quota code","pass":true,"actor":"a","method":"POST","route":"/api/user/topup","phase":"http","http":200,"success":true}
+{"check":"repeat historical quota code rejected","pass":true,"actor":"a","method":"POST","route":"/api/user/topup","phase":"http","http":200,"success":false,"reason_indicators":["redeem_failed"]}
+{"check":"A wallet after legacy quota code","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"A subscriptions after repeated operations","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"legacy quota code adds 2345 exactly once","pass":true,"wallet_delta":2345,"subscription_delta":0}
+{"check":"A opens pending historical prize","pass":true,"actor":"a","method":"GET","route":"/api/lottery/results/self/pending","phase":"http","http":200,"success":true}
+{"check":"B retrieves own historical code award","pass":true,"actor":"b","method":"GET","route":"/api/lottery/results/self","phase":"http","http":200,"success":true}
+{"check":"pending and issued records belong to separate winners","pass":true,"pending_count":1,"issued_count":1}
+{"check":"A opens redacted public results page","pass":true,"actor":"a","method":"GET","route":"/api/lottery/plans/1/results/page","phase":"http","http":200,"success":true}
+{"check":"public winners page omits redemption code","pass":true,"rows":2}
+{"check":"A wallet before claiming","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"B wallet before prize code","pass":true,"actor":"b","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"A claims pre-upgrade pending reward","pass":true,"actor":"a","method":"POST","route":"/api/lottery/results/1/claim","phase":"http","http":200,"success":true}
+{"check":"repeat claim responded","pass":true,"http":200,"success":false,"reason_indicators":["already","reward_error"]}
+{"check":"issued-code prize cannot be directly claimed","pass":true,"actor":"b","method":"POST","route":"/api/lottery/results/2/claim","phase":"http","http":200,"success":false,"reason_indicators":["reward_error"]}
+{"check":"B redeems issued lottery code","pass":true,"actor":"b","method":"POST","route":"/api/user/topup","phase":"http","http":200,"success":true}
+{"check":"issued lottery code cannot grant twice","pass":true,"actor":"b","method":"POST","route":"/api/user/topup","phase":"http","http":200,"success":false,"reason_indicators":["redeem_failed"]}
+{"check":"A wallet after claim","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"B wallet after prize code","pass":true,"actor":"b","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"lottery awards post exactly once","pass":true,"A_delta":3456,"B_delta":4567}
+{"check":"claimed historical prize leaves pending list","pass":true,"actor":"a","method":"GET","route":"/api/lottery/results/self/pending","phase":"http","http":200,"success":true}
+{"check":"historical pending queue empty after claim","pass":true,"pending":0}
+{"check":"winner opens own notifications","pass":true,"actor":"a","method":"GET","route":"/api/lottery/notifications/self","phase":"http","http":200,"success":true}
+{"check":"winner marks notification as read","pass":true,"actor":"a","method":"POST","route":"/api/lottery/notifications/self/read","phase":"http","http":200,"success":true}
+{"check":"refresh winner notifications","pass":true,"actor":"a","method":"GET","route":"/api/lottery/notifications/self","phase":"http","http":200,"success":true}
+{"check":"existing notification persisted as read","pass":true,"actor":"a","notices":1}
+{"check":"winner opens own notifications","pass":true,"actor":"b","method":"GET","route":"/api/lottery/notifications/self","phase":"http","http":200,"success":true}
+{"check":"winner marks notification as read","pass":true,"actor":"b","method":"POST","route":"/api/lottery/notifications/self/read","phase":"http","http":200,"success":true}
+{"check":"refresh winner notifications","pass":true,"actor":"b","method":"GET","route":"/api/lottery/notifications/self","phase":"http","http":200,"success":true}
+{"check":"existing notification persisted as read","pass":true,"actor":"b","notices":1}
+{"check":"A opens eligible ongoing activity","pass":true,"actor":"a","method":"GET","route":"/api/lottery/plans/2","phase":"http","http":200,"success":true}
+{"check":"B cannot view ineligible ongoing activity","pass":true,"actor":"b","method":"GET","route":"/api/lottery/plans/2","phase":"http","http":403,"success":false}
+{"check":"B cannot join ineligible ongoing activity","pass":true,"actor":"b","method":"POST","route":"/api/lottery/2/join","phase":"http","http":200,"success":false,"reason_indicators":["not_eligible"]}
+{"check":"A leaves old ongoing activity","pass":true,"actor":"a","method":"POST","route":"/api/lottery/2/leave","phase":"http","http":200,"success":true}
+{"check":"inspect participants of old ongoing activity","pass":true,"actor":"r1","method":"GET","route":"/api/lottery/admin/plans/2/participants","phase":"http","http":200,"success":true}
+{"check":"no joined participants after A leaves","pass":true}
+{"check":"A rejoins old ongoing activity","pass":true,"actor":"a","method":"POST","route":"/api/lottery/2/join","phase":"http","http":200,"success":true}
+{"check":"inspect participants of old ongoing activity","pass":true,"actor":"r1","method":"GET","route":"/api/lottery/admin/plans/2/participants","phase":"http","http":200,"success":true}
+{"check":"exactly one active participant after rejoining","pass":true}
+{"check":"draw previously open activity exactly once","pass":true,"actor":"r1","method":"POST","route":"/api/lottery/admin/plans/2/draw","phase":"http","http":200,"success":true}
+{"check":"duplicate draw rejected","pass":true,"actor":"r1","method":"POST","route":"/api/lottery/admin/plans/2/draw","phase":"http","http":200,"success":false,"reason_indicators":["cannot_be_drawn"]}
+{"check":"B lists pending own wallet order","pass":true,"actor":"b","method":"GET","route":"/api/user/topup/self","phase":"http","http":200,"success":true}
+{"check":"pending wallet order visible to B","pass":true}
+{"check":"B wallet before manual confirmation","pass":true,"actor":"b","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"confirm existing wallet order 1","pass":true,"actor":"r2","method":"POST","route":"/api/user/topup/manual-wechat/complete","phase":"http","http":200,"success":true}
+{"check":"confirm existing wallet order 2","pass":true,"actor":"r2","method":"POST","route":"/api/user/topup/manual-wechat/complete","phase":"http","http":200,"success":true}
+{"check":"B wallet after two confirmations","pass":true,"actor":"b","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"wallet confirmation posts once","pass":true,"wallet_before":4567,"wallet_after":5004567,"wallet_delta":5000000,"expected":5000000}
+{"check":"B refreshes wallet order history","pass":true,"actor":"b","method":"GET","route":"/api/user/topup/self","phase":"http","http":200,"success":true}
+{"check":"manual wallet order closed","pass":true}
+{"check":"B requests a second wallet order for expiry","pass":true,"actor":"b","method":"POST","route":"/api/user/manual-wechat/pay","phase":"http","http":200,"success":true}
+{"check":"expire second manual wallet order","pass":true,"actor":"r2","method":"POST","route":"/api/user/topup/manual-wechat/expire","phase":"http","http":200,"success":true}
+{"check":"B balance after order expiry","pass":true,"actor":"b","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"expiration leaves B balance unchanged","pass":true}
+{"check":"B subscriptions before manual subscription confirmation","pass":true,"actor":"b","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"confirm existing manual subscription order 1","pass":true,"actor":"r2","method":"POST","route":"/api/subscription/admin/orders/{trade_no}/complete","phase":"http","http":200,"success":true}
+{"check":"confirm existing manual subscription order 2","pass":true,"actor":"r2","method":"POST","route":"/api/subscription/admin/orders/{trade_no}/complete","phase":"http","http":200,"success":true}
+{"check":"B subscriptions after duplicate confirmation","pass":true,"actor":"b","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"manual subscription opens once","pass":true,"instance_delta":1,"quota":9999}
+{"check":"separate manual subscription for expiry","pass":true,"actor":"admin","method":"POST","route":"/api/subscription/manual-wechat/pay","phase":"http","http":200,"success":true}
+{"check":"expire separate manual subscription order","pass":true,"actor":"r2","method":"POST","route":"/api/subscription/admin/orders/{trade_no}/expire","phase":"http","http":200,"success":true}
+{"check":"admin inspects subscription order outcomes","pass":true,"actor":"r2","method":"GET","route":"/api/subscription/admin/orders","phase":"http","http":200,"success":true}
+{"check":"confirmed and expired manual subscriptions have distinct states","pass":true}
+{"check":"wallet before subscription awards","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"instances before auto","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"create subscription lottery auto","pass":true,"actor":"r1","method":"POST","route":"/api/lottery/admin/plans","phase":"http","http":200,"success":true}
+{"check":"eligible user joins subscription lottery","pass":true,"actor":"a","method":"POST","route":"/api/lottery/3/join","phase":"http","http":200,"success":true}
+{"check":"draw subscription lottery","pass":true,"actor":"r1","method":"POST","route":"/api/lottery/admin/plans/3/draw","phase":"http","http":200,"success":true}
+{"check":"second draw rejected","pass":true,"actor":"r1","method":"POST","route":"/api/lottery/admin/plans/3/draw","phase":"http","http":200,"success":false,"reason_indicators":["cannot_be_drawn"]}
+{"check":"winner opens subscription prize record","pass":true,"actor":"a","method":"GET","route":"/api/lottery/results/self","phase":"http","http":200,"success":true}
+{"check":"subscription prize state after draw","pass":true,"mode":"auto","status":"fulfilled","result_id":4}
+{"check":"instances after auto","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"wallet after auto","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"wallet reconciliation","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"winning subscription posts exactly once with no wallet credit","pass":true,"mode":"auto","instance_delta":1,"source":"lottery","wallet_delta":0}
+{"check":"instances before self_claim","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"create subscription lottery self_claim","pass":true,"actor":"r1","method":"POST","route":"/api/lottery/admin/plans","phase":"http","http":200,"success":true}
+{"check":"eligible user joins subscription lottery","pass":true,"actor":"a","method":"POST","route":"/api/lottery/4/join","phase":"http","http":200,"success":true}
+{"check":"draw subscription lottery","pass":true,"actor":"r1","method":"POST","route":"/api/lottery/admin/plans/4/draw","phase":"http","http":200,"success":true}
+{"check":"second draw rejected","pass":true,"actor":"r1","method":"POST","route":"/api/lottery/admin/plans/4/draw","phase":"http","http":200,"success":false,"reason_indicators":["cannot_be_drawn"]}
+{"check":"winner opens subscription prize record","pass":true,"actor":"a","method":"GET","route":"/api/lottery/results/self","phase":"http","http":200,"success":true}
+{"check":"subscription prize state after draw","pass":true,"mode":"self_claim","status":"pending","result_id":5}
+{"check":"winner claims own subscription","pass":true,"actor":"a","method":"POST","route":"/api/lottery/results/5/claim","phase":"http","http":200,"success":true}
+{"check":"second subscription claim rejected","pass":true,"actor":"a","method":"POST","route":"/api/lottery/results/5/claim","phase":"http","http":200,"success":false,"reason_indicators":["already","reward_error"]}
+{"check":"instances after self_claim","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"wallet after self_claim","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"wallet reconciliation","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"winning subscription posts exactly once with no wallet credit","pass":true,"mode":"self_claim","instance_delta":1,"source":"lottery","wallet_delta":0}
+{"check":"instances before redemption_code","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"create subscription lottery redemption_code","pass":true,"actor":"r1","method":"POST","route":"/api/lottery/admin/plans","phase":"http","http":200,"success":true}
+{"check":"eligible user joins subscription lottery","pass":true,"actor":"a","method":"POST","route":"/api/lottery/5/join","phase":"http","http":200,"success":true}
+{"check":"draw subscription lottery","pass":true,"actor":"r1","method":"POST","route":"/api/lottery/admin/plans/5/draw","phase":"http","http":200,"success":true}
+{"check":"second draw rejected","pass":true,"actor":"r1","method":"POST","route":"/api/lottery/admin/plans/5/draw","phase":"http","http":200,"success":false,"reason_indicators":["cannot_be_drawn"]}
+{"check":"winner opens subscription prize record","pass":true,"actor":"a","method":"GET","route":"/api/lottery/results/self","phase":"http","http":200,"success":true}
+{"check":"subscription prize state after draw","pass":true,"mode":"redemption_code","status":"issued","result_id":6}
+{"check":"issued subscription cannot also be claimed","pass":true,"actor":"a","method":"POST","route":"/api/lottery/results/6/claim","phase":"http","http":200,"success":false,"reason_indicators":["reward_error"]}
+{"check":"winner redeems subscription award","pass":true,"actor":"a","method":"POST","route":"/api/user/topup","phase":"http","http":200,"success":true}
+{"check":"second subscription code redemption rejected","pass":true,"actor":"a","method":"POST","route":"/api/user/topup","phase":"http","http":200,"success":false,"reason_indicators":["redeem_failed"]}
+{"check":"instances after redemption_code","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"wallet after redemption_code","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"wallet reconciliation","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"winning subscription posts exactly once with no wallet credit","pass":true,"mode":"redemption_code","instance_delta":1,"source":"redemption","wallet_delta":0}
+{"check":"create a quota code to edit","pass":true,"actor":"r1","method":"POST","route":"/api/redemption/","phase":"http","http":200,"success":true}
+{"check":"read issued code metadata","pass":true,"actor":"r1","method":"GET","route":"/api/redemption/?page_size=100","phase":"http","http":200,"success":true}
+{"check":"convert quota code to subscription in management","pass":true,"actor":"r1","method":"PUT","route":"/api/redemption/","phase":"http","http":200,"success":true}
+{"check":"instances before converted code","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"record entitlement from converted code","pass":true,"actor":"a","method":"POST","route":"/api/user/topup","phase":"http","http":200,"success":true}
+{"check":"instances after converted code","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"balance after converted code","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"converted code issues the saved subscription only","pass":true,"instance_delta":1}
+{"check":"read management form independent channel and report grants d1","pass":true,"actor":"r1","method":"GET","route":"/api/user/4","phase":"http","http":200,"success":true}
+{"check":"management proof contract independent channel and report grants d1","pass":true,"actor":"r1","target_id":4,"method":"PUT","route":"/api/user/","expected_step_up":false,"proof_required":false,"http":200,"success":true}
+{"check":"read management form independent channel and report grants d2","pass":true,"actor":"r1","method":"GET","route":"/api/user/5","phase":"http","http":200,"success":true}
+{"check":"management proof contract independent channel and report grants d2","pass":true,"actor":"r1","target_id":5,"method":"PUT","route":"/api/user/","expected_step_up":false,"proof_required":false,"http":200,"success":true}
+{"check":"channel reader opens channel usage","pass":true,"actor":"d1","method":"GET","route":"/api/channel/1/usage-summary?period=week","phase":"http","http":200,"success":true}
+{"check":"same sealed usage rows reconcile resources and charges","pass":true,"resources":7,"charged":7,"records":3}
+{"check":"channel reader cannot open reports","pass":true,"actor":"d1","method":"GET","route":"/api/data/users","phase":"http","http":403,"success":false,"reason_indicators":["permission"]}
+{"check":"report reader opens dashboard report","pass":true,"actor":"d2","method":"GET","route":"/api/data/users","phase":"http","http":200,"success":true}
+{"check":"report reader cannot see channels","pass":true,"actor":"d2","method":"GET","route":"/api/channel/1/usage-summary?period=week","phase":"http","http":403,"success":false,"reason_indicators":["permission"]}
+{"check":"read management form revoke channel read only","pass":true,"actor":"r1","method":"GET","route":"/api/user/4","phase":"http","http":200,"success":true}
+{"check":"management proof contract revoke channel read only","pass":true,"actor":"r1","target_id":4,"method":"PUT","route":"/api/user/","expected_step_up":false,"proof_required":false,"http":200,"success":true}
+{"check":"former channel reader now denied","pass":true,"actor":"d1","method":"GET","route":"/api/channel/1/usage-summary?period=week","phase":"http","http":403,"success":false,"reason_indicators":["permission"]}
+{"check":"other report reader remains authorized","pass":true,"actor":"d2","method":"GET","route":"/api/data/users","phase":"http","http":200,"success":true}
+{"check":"open weekly usage rankings","pass":true,"actor":"a","method":"GET","route":"/api/usage-rankings?period=week","phase":"http","http":200,"success":true}
+{"check":"ranking subject and identity permission","pass":true,"actor":"a","my_rank":1,"identity_visible":false}
+{"check":"open weekly usage rankings","pass":true,"actor":"b","method":"GET","route":"/api/usage-rankings?period=week","phase":"http","http":200,"success":true}
+{"check":"ranking subject and identity permission","pass":true,"actor":"b","my_rank":null,"identity_visible":false}
+{"check":"open weekly usage rankings","pass":true,"actor":"r1","method":"GET","route":"/api/usage-rankings?period=week","phase":"http","http":200,"success":true}
+{"check":"ranking subject and identity permission","pass":true,"actor":"r1","my_rank":null,"identity_visible":true}
+{"check":"create active invitation campaign","pass":true,"actor":"r1","method":"POST","route":"/api/referral-campaign/admin/campaigns","phase":"http","http":200,"success":true}
+{"check":"B reads their invitation","pass":true,"actor":"b","method":"GET","route":"/api/user/aff","phase":"http","http":200,"success":true}
+{"check":"register using B invitation","pass":true,"actor":"guest","method":"POST","route":"/api/user/register","phase":"http","http":200,"success":true}
+{"check":"read invitation history directly","pass":true,"actor":"a","method":"GET","route":"/api/referral-campaign/self","phase":"http","http":200,"success":true}
+{"check":"open target preview for invitation history","pass":true,"actor":"r1","method":"POST","route":"/api/user/6/preview","phase":"http","http":200,"success":true}
+{"check":"read invitation history in preview","pass":true,"actor":"r1","method":"GET","route":"/api/referral-campaign/self","phase":"http","http":200,"success":true}
+{"check":"Root sees exactly the target invitation events","pass":true,"target":"a","event_count":0}
+{"check":"read invitation history directly","pass":true,"actor":"b","method":"GET","route":"/api/referral-campaign/self","phase":"http","http":200,"success":true}
+{"check":"open target preview for invitation history","pass":true,"actor":"r1","method":"POST","route":"/api/user/7/preview","phase":"http","http":200,"success":true}
+{"check":"read invitation history in preview","pass":true,"actor":"r1","method":"GET","route":"/api/referral-campaign/self","phase":"http","http":200,"success":true}
+{"check":"Root sees exactly the target invitation events","pass":true,"target":"b","event_count":1}
+{"check":"logout r1","pass":true,"actor":"r1","method":"POST","route":"/api/user/auth/logout","phase":"http","http":200,"success":true}
+{"check":"logged out session rejected r1","pass":true,"actor":"r1","method":"GET","route":"/api/user/self","phase":"http","http":401,"success":false,"code":"AUTH_SESSION_REVOKED"}
+{"check":"logout r2","pass":true,"actor":"r2","method":"POST","route":"/api/user/auth/logout","phase":"http","http":200,"success":true}
+{"check":"logged out session rejected r2","pass":true,"actor":"r2","method":"GET","route":"/api/user/self","phase":"http","http":401,"success":false,"code":"AUTH_SESSION_REVOKED"}
+{"check":"logout admin","pass":true,"actor":"admin","method":"POST","route":"/api/user/auth/logout","phase":"http","http":200,"success":true}
+{"check":"logged out session rejected admin","pass":true,"actor":"admin","method":"GET","route":"/api/user/self","phase":"http","http":401,"success":false,"code":"AUTH_SESSION_REVOKED"}
+{"check":"logout d1","pass":true,"actor":"d1","method":"POST","route":"/api/user/auth/logout","phase":"http","http":200,"success":true}
+{"check":"logged out session rejected d1","pass":true,"actor":"d1","method":"GET","route":"/api/user/self","phase":"http","http":401,"success":false,"code":"AUTH_SESSION_REVOKED"}
+{"check":"logout d2","pass":true,"actor":"d2","method":"POST","route":"/api/user/auth/logout","phase":"http","http":200,"success":true}
+{"check":"logged out session rejected d2","pass":true,"actor":"d2","method":"GET","route":"/api/user/self","phase":"http","http":401,"success":false,"code":"AUTH_SESSION_REVOKED"}
+{"check":"logout a","pass":true,"actor":"a","method":"POST","route":"/api/user/auth/logout","phase":"http","http":200,"success":true}
+{"check":"logged out session rejected a","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":401,"success":false,"code":"AUTH_SESSION_REVOKED"}
+{"check":"logout b","pass":true,"actor":"b","method":"POST","route":"/api/user/auth/logout","phase":"http","http":200,"success":true}
+{"check":"logged out session rejected b","pass":true,"actor":"b","method":"GET","route":"/api/user/self","phase":"http","http":401,"success":false,"code":"AUTH_SESSION_REVOKED"}
+{"check":"gateway process stopped","pass":true,"shutdown":"ctrl_c","exit_code":0}
+{"check":"SQLite database closed and checked","pass":true,"checkpoint":[0,0,0],"integrity_ok":true,"sqlite_reader_version":"3.45.3"}
+{"check":"legacy invitation stayed blank in SQLite after preview","pass":true}
+{"check":"gateway started","pass":true,"loopback_port":18826,"ready_wait_seconds":0.52}
+{"check":"login d1","pass":true,"actor":"d1","method":"POST","route":"/api/user/login","phase":"http","http":200,"success":true}
+{"check":"login identity d1","pass":true,"actor":"d1","role":5,"user_id":4,"refresh_cookie_present":true}
+{"check":"revoked authorization still denied after restart","pass":true,"actor":"d1","method":"GET","route":"/api/redemption/","phase":"http","http":403,"success":false,"reason_indicators":["permission"]}
+{"check":"historical lottery allow survives restart","pass":true,"actor":"d1","method":"GET","route":"/api/lottery/admin/plans","phase":"http","http":200,"success":true}
+{"check":"logout d1","pass":true,"actor":"d1","method":"POST","route":"/api/user/auth/logout","phase":"http","http":200,"success":true}
+{"check":"logged out session rejected d1","pass":true,"actor":"d1","method":"GET","route":"/api/user/self","phase":"http","http":401,"success":false,"code":"AUTH_SESSION_REVOKED"}
+{"check":"gateway process stopped","pass":true,"shutdown":"ctrl_c","exit_code":0}
+{"check":"SQLite database closed and checked","pass":true,"checkpoint":[0,0,0],"integrity_ok":true,"sqlite_reader_version":"3.45.3"}
+{"check":"same business projection after second startup and shutdown","pass":true}
+{"check":"input checksum still matches across replay","pass":true}

@@ -1,0 +1,20 @@
+{
+  "binary": "E:\\.temp\\newapi-merge-04dfcbb7\\baseline\\gateway-ui.exe",
+  "binary_sha256": "4aa4771564a807641b13e0197116c6a8e970e478a7dc05edd5ef4d00b4e43287",
+  "kind": "baseline",
+  "started_utc": "2026-12-02T07:24:30+00:00",
+  "input_sha256": "578b678b01bbf7c065428264c6bcdb9802ed3cc2e193f710e750335ff8c6d6a6",
+  "data_inputs_from": "sealed application-generated fixture",
+  "groups": {
+    "permissions": "pass",
+    "preview": "pass",
+    "subscription_code": "pass",
+    "lottery": "pass",
+    "manual_wechat": "pass",
+    "subscription_awards": "pass",
+    "reports_invites": "pass"
+  },
+  "ended_utc": "2026-12-02T07:24:52+00:00",
+  "checks": 275,
+  "failures": 0
+}

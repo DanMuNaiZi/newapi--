@@ -1,0 +1,698 @@
+[
+  {
+    "path": "Dockerfile",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "ab16bcd520c96e493da2096543389400e4588b3b",
+    "official_blob": "61fd06e9942bf40c3aba94f51c5769a298533bfa",
+    "merge_blob": "a264c140db902974af8d4ba9f2cea70aa43b6e74",
+    "decision": "整合上游运行/构建结构与本地业务任务、镜像门槛；生产构建及双启动验证。"
+  },
+  {
+    "path": "controller/audit.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "00b53c9b35f525e29d320da14b2521beea7a4945",
+    "official_blob": "75e507b8b436a47fa9d9de5a0d8591aee6d4f57b",
+    "merge_blob": "eb78864314886abd0ee0eb69c850b576eb96821f",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "controller/channel-test.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "ea983499f89649fb243122748521b26af1564fe9",
+    "official_blob": "a72cef82d5aeeeb0642273d00613c672bb25cbfe",
+    "merge_blob": "ece1c8f727b8cc9c109a2e8bbc73a9e05f96de22",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "controller/channel.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "e39dbe81fb42432e9e00e804d3376ae153ba92ed",
+    "official_blob": "d5f0a1deffa2613e8b4f1ed5e76e31c6205c80a7",
+    "merge_blob": "6348dec92183f95db451e3e728f6cd4c7f90efdf",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "controller/log.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "5fd07555dfcee8f2cf5557be23cb0ae07f1481b8",
+    "official_blob": "4df6fc19f4a238ff27318993eb57982f559275b3",
+    "merge_blob": "e0a08cf2f55b8eb1114b7d6d84e73e11102c5ca9",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "controller/oauth.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "b3137995b63a0c072cc781f52b65437f8a111143",
+    "official_blob": "595764a5dfb302b70a8b8101ed711d1df31d4b4a",
+    "merge_blob": "07cf8029d808589e7f392cabe03889d659bb7b09",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "controller/pricing.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "c8de50eeb23aa4322020049a2352a2b6d3de1d5e",
+    "official_blob": "d6bf0d4cfd18c5aa32cd0c8c93f7fdb182d0fe5b",
+    "merge_blob": "be4a8582eaa464fc03d7bdd3dfbcd060c3b3d1d4",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "controller/redemption.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "56c656cf03aed006b92796fe49785790b8594037",
+    "official_blob": "79fbb955236eadd7eaaaf252e55285b288847a76",
+    "merge_blob": "f421d8a52165852d6824ca66f9799566f5ea8345",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "controller/relay.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "9f1021937df4e247ef23c8cf3a5debeabeb61316",
+    "official_blob": "c6156ced1c1f0838c07f1ba4a2e4fda5b93a8577",
+    "merge_blob": "bb4838f0f55b3e3e0edaa15f430823a84163f056",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "controller/responses_websocket_test.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "31d3ea2e0f1168c03117428aec4f6ac48e230d6a",
+    "official_blob": "7155bd0b90a998096e918a11c0294f6e24008aa0",
+    "merge_blob": "62030a43978a3fb6959353d7cc5a57889cfb9114",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "controller/security_enrollment_test.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "66fa7b8c4c350bb0ac1a41cf360b6b4b072d6077",
+    "official_blob": "bb5a8e0644b5a9f70f3dd37f7d4e129b33472f8d",
+    "merge_blob": "dc6317580fbc8ef66ed795a1df0f6ab02db2f43e",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "controller/user.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "44b2d08f51fe8fdbd5fd360ff4b6635ec545d855",
+    "official_blob": "130cfcc7075fc14593f151f5de518bd8ae3a00c7",
+    "merge_blob": "98c67aeeec124dd01b84e702637d2104bfca0201",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "go.mod",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "ed2ddcfbb53d64d16ce6d4cd7e4a98010ca9eacb",
+    "official_blob": "408e43add4bfb53794c4b53692b0994c34481b6a",
+    "merge_blob": "0822821785bf53e16bc77e5d1d85c258d215a31a",
+    "decision": "保留本地安全依赖基线并接入上游独立模块；各模块独立构建、真实数据库验证。"
+  },
+  {
+    "path": "go.sum",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "3d2f8de223dc47e52c9f7228d4abc154746e5400",
+    "official_blob": "8e82ebed939daf5874ef48db6ac46f71fe94b5d7",
+    "merge_blob": "ee3366d8ba72b58af37d04ba55f64cf289ff4508",
+    "decision": "保留本地安全依赖基线并接入上游独立模块；各模块独立构建、真实数据库验证。"
+  },
+  {
+    "path": "i18n/keys.go",
+    "merge_resolution": "合并树与官方相同",
+    "local_blob": "1421511363a3056ee20827a8ad0d104b9fe5d2cc",
+    "official_blob": "85785980b93e69c259fe69d44491599be0058cb6",
+    "merge_blob": "85785980b93e69c259fe69d44491599be0058cb6",
+    "decision": "保留本地业务提示并整合上游键/翻译；原鉴权与兑换响应回归验证。"
+  },
+  {
+    "path": "i18n/locales/en.yaml",
+    "merge_resolution": "合并树与官方相同",
+    "local_blob": "2794e85d254be566d2424899baf4b2df02e806bf",
+    "official_blob": "10f5506a6d7047f824e56daf020264ba056231d9",
+    "merge_blob": "10f5506a6d7047f824e56daf020264ba056231d9",
+    "decision": "保留本地业务提示并整合上游键/翻译；原鉴权与兑换响应回归验证。"
+  },
+  {
+    "path": "i18n/locales/zh-CN.yaml",
+    "merge_resolution": "合并树与官方相同",
+    "local_blob": "ada61a0b30d8538d3178fb84f47c1903cd2d463f",
+    "official_blob": "15fbd479821f5a15d9c150fbcf29930d617e8af7",
+    "merge_blob": "15fbd479821f5a15d9c150fbcf29930d617e8af7",
+    "decision": "保留本地业务提示并整合上游键/翻译；原鉴权与兑换响应回归验证。"
+  },
+  {
+    "path": "i18n/locales/zh-TW.yaml",
+    "merge_resolution": "合并树与官方相同",
+    "local_blob": "d59ea560aeae85d365b41a1273daab8c822aaf6c",
+    "official_blob": "817856950c75b02f73a08ab7ab3c4df893b96d15",
+    "merge_blob": "817856950c75b02f73a08ab7ab3c4df893b96d15",
+    "decision": "保留本地业务提示并整合上游键/翻译；原鉴权与兑换响应回归验证。"
+  },
+  {
+    "path": "main.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "7b9ef5c4803e7b6040d3cc12d9fef95754371221",
+    "official_blob": "5ac35f7ace5547911be785789742b7bb9fa78288",
+    "merge_blob": "f8c9e0f3680d293df23156231285e442e48f100d",
+    "decision": "整合上游运行/构建结构与本地业务任务、镜像门槛；生产构建及双启动验证。"
+  },
+  {
+    "path": "middleware/auth.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "dd2c4577b7c9da6626905b8bdc6c1a7c3e282c17",
+    "official_blob": "53bcf340547e1e2382e369d5ed21aea657c58369",
+    "merge_blob": "b3c0632033ba34b1eb56badfc16f8edbf7373500",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "middleware/distributor.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "2b05afdd89345a86f487aaf74706cfdf45ee7267",
+    "official_blob": "724354491e213bd24e37f9beab43ba1e53813c8c",
+    "merge_blob": "6f94e3ee74a031dc01199ac377616f08c1bf8737",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "model/channel.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "e4eae37d7d67bb451d54ba7867d73360e181add8",
+    "official_blob": "f40b0c14286531dfd97deb2904e46cc06623361a",
+    "merge_blob": "beedeec6a7d25a397ace53627f5a8ff5973d24d8",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "model/log.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "c7b41268ec3ca91f8b57970b4e0624fee0c87730",
+    "official_blob": "563a93cb05e84f631015f16e6bebb10b96e799c9",
+    "merge_blob": "4e858b79e203de4d177b343dd6746e1591f0b2ac",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "model/main.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "594d084c6575a7034d29bb6a1b31bd5a45e61151",
+    "official_blob": "3f99cd787c0b60310cf9ee490d71e862d3e4484a",
+    "merge_blob": "b8af24d04a24328dcfa7507f74ac9899aba6a9b7",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "model/option.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "262052df3035a9341dd6d49ed9833bbbe6c70a25",
+    "official_blob": "abd49b95ddf582fe0b198316148a6f496faa70d6",
+    "merge_blob": "49d60ce46bbc0c2a0c81547d418ff6fca51fd3dd",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "model/redemption.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "153b4739a4e19a072e8c2c32ae51fa8412353bc5",
+    "official_blob": "123208b63cd3a0fdbdfa14879372a8415cf1bc38",
+    "merge_blob": "7fe5524b4aa2aaa25cd7a0620acaed644b69df5a",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "model/system_task.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "303bb0f4830f69133519b6db27ffa76d4089a07d",
+    "official_blob": "35d8c720520e825a4ce3a1ee666e8d5483fb9e6d",
+    "merge_blob": "1be1d2f34caa2cd0c419dc72e5945037235febd6",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "model/user.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "3ad5eb810fb74d749cb73f62a05c10eb15c1c60f",
+    "official_blob": "34afca0b08d1f6ef9ee964f9041b8871f4bb5672",
+    "merge_blob": "d9b109190a841d2e96def7d2e460bff924efb003",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "relay/common/relay_info.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "411ba300f09827687467c20f7e0452b8aff095af",
+    "official_blob": "c750e7872b841c51204f14691f3ae1f7bf40b6fd",
+    "merge_blob": "33978da799e8a076fa7480424aa5924112a8ef5f",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "relay/helper/price.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "e1bb0ec152e3a5b90d8cecd72598e9a193fc435f",
+    "official_blob": "2580a9c439358362e7c78c5a92dbe0260eb55690",
+    "merge_blob": "869c2879220938892904ce4f54af50ff020249f0",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "relay/helper/price_test.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "6577214cd343469a2ede3801a2cea74e5ff8e0a6",
+    "official_blob": "1731ca188e68195a011574612e1c1f7064b3f9ba",
+    "merge_blob": "9be584033403c2ca50f4ea01dd22272bab1f7a59",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "relay/responses_websocket.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "23614dae0b717f4ae63097713a48da090d57ce35",
+    "official_blob": "acd8e5b0f8dd1d38ba65ceb7063b8531274f429f",
+    "merge_blob": "746d1d681a78ac9cc3ea95853354bfcc9a00227f",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "relaykit/dto/channel_settings.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "9e2e1cea869b0f10a62d49f8e0ce79fd06f7f184",
+    "official_blob": "9c1ef2251eddd0bf3d7d3500abcfd7995ba3d429",
+    "merge_blob": "11f04427025b34c416a2791dec4686480b8eff6c",
+    "decision": "整合上游运行/构建结构与本地业务任务、镜像门槛；生产构建及双启动验证。"
+  },
+  {
+    "path": "relaykit/go.mod",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "efc6f77516a88298b6af0bbbe93e870173054b94",
+    "official_blob": "dc3415fd5d63807f4b91e555797f96905e3606c1",
+    "merge_blob": "72b8a87c7502de6f646352d2da4df62fd952953d",
+    "decision": "整合上游运行/构建结构与本地业务任务、镜像门槛；生产构建及双启动验证。"
+  },
+  {
+    "path": "router/api-router.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "fc8221b51d2e06775b352d17c0048713531a6bbb",
+    "official_blob": "46195c29c1cb0db4ec9903e5b85c865982e5a88b",
+    "merge_blob": "c84ab08f54a0c09a136e4bd4eefe1e79cd17135e",
+    "decision": "上游鉴权/PAT/插件路由与本地角色覆盖、预览、订阅兑换和模型隐私共同保留；实际注册路由和HTTP回归验证。"
+  },
+  {
+    "path": "service/channel_affinity_usage_cache_test.go",
+    "merge_resolution": "合并树与本地相同",
+    "local_blob": "6fdcbda43b4bc30a042ffcf8e25303852d40b65c",
+    "official_blob": "d3f12dcd3659f35cabd5e04261dc0898bb58711e",
+    "merge_blob": "6fdcbda43b4bc30a042ffcf8e25303852d40b65c",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "service/quota.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "90e2166ff713f806b995beaaf8f08661698e7538",
+    "official_blob": "c58a825f30e7a1c4623c160062ada19b06d39b26",
+    "merge_blob": "3ad5776d6c47e905169c836c5d8963097607ffd8",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "service/relay_error.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "3fda5ce03788d5cb6e08588eae73979a780c3822",
+    "official_blob": "37dfebcc00d3f3d383ff336294a20534b7e8b3cb",
+    "merge_blob": "7f2d5e1687213e6460b73f5b9e3f0698135e3b3c",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "service/responses_usage_test.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "75056dfa56ebaab4f14a2f08da699620990c4dcf",
+    "official_blob": "7394cee591b9a913e1e7b950bee296cca093442a",
+    "merge_blob": "10201c33b377b43635df1d0d812d2af7c286ae90",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "service/task_billing.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "9931d9969586339eebb6b0dc999673843c209d13",
+    "official_blob": "b88c31d8fb1bb171044ea5c4cff21315a8c9be10",
+    "merge_blob": "793c4ab7741cea658faa3153c79f2bde78b77ab5",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "service/task_polling.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "2a425e3b49d23c8e93d59646112cb9824fed64ae",
+    "official_blob": "4b507c1766806eadcc2fd9e25afd9a7cf956ea6d",
+    "merge_blob": "69129afc381080ef12d4960b94bddf397d1dc369",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "service/text_quota.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "3a0d6121fd09a51d76af72edbe18b2422c72b457",
+    "official_blob": "03a0a31575a1c1ae7bf0b9e2fd7d377aced05c96",
+    "merge_blob": "4caf2d0b1df14c4c722c3db6099dc20f175d04ae",
+    "decision": "保留本地历史字段、快照、资源账和错误投影，整合上游模块/API；真实数据库矩阵与相关业务回归验证。"
+  },
+  {
+    "path": "setting/operation_setting/payment_setting.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "f1a9691180da4dc626f75013086533e06a84523f",
+    "official_blob": "b744a6cb71d05596abf8adc4ec49b49265dcaa65",
+    "merge_blob": "1d97e172adaf0320816b61046d57f735a4aa35b8",
+    "decision": "整合上游运行/构建结构与本地业务任务、镜像门槛；生产构建及双启动验证。"
+  },
+  {
+    "path": "types/price_data.go",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "71ee56e1a389cced7f396d5954df85e703d9bfa8",
+    "official_blob": "df0ced0a292a136282ffcb19025f11722e872bc6",
+    "merge_blob": "045ba59ec2295614caf68cf46d8402ec9f2a670d",
+    "decision": "整合上游运行/构建结构与本地业务任务、镜像门槛；生产构建及双启动验证。"
+  },
+  {
+    "path": "web/bun.lock",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "d19631ebf0816114d0c893b2ea4a78b702c8ed68",
+    "official_blob": "32bff7787fb15a0382a0b21a0c9127aa72cf0961",
+    "merge_blob": "9d330d37ab5a953777debafcdf15756444679b38",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/package.json",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "7df89e0230f57245ab7a9266e655b22c2e572715",
+    "official_blob": "15e79617396cf4a44761fd9aedfda99588260959",
+    "merge_blob": "38b2807a9a7945ce9ca418ce85d9cc3786210715",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/components/command-menu.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "03c4454542bc2a9d5d10f1ee9bcd114a43208e44",
+    "official_blob": "015a3e3f8a79547a88c3bc43893728b9d13be5cb",
+    "merge_blob": "d48336af5c58125b56abf42950609726f497a5f2",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/components/confirm-dialog.tsx",
+    "merge_resolution": "合并树与官方相同",
+    "local_blob": "3507a0351263393ecf6355e45f9c226c7281ad30",
+    "official_blob": "48a8a742802592da9e1971ed25228a91966b2e66",
+    "merge_blob": "48a8a742802592da9e1971ed25228a91966b2e66",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/components/layout/config/system-settings.config.ts",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "129ac01136564bc38442cd3d11078b2e1b04a240",
+    "official_blob": "27216d01279cdc93e2a609e340eed5f9e0ed52f7",
+    "merge_blob": "8cb7490f7e06566bb4879daacd48b61ec5d86ecd",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/components/layout/lib/sidebar-view-registry.ts",
+    "merge_resolution": "合并树与官方相同",
+    "local_blob": "d9dd8b7dc34ce549dd2d7a04686ca62cdb949aac",
+    "official_blob": "0ad7d9263688e3e9d72b63d27ceb11f5edf6db05",
+    "merge_blob": "0ad7d9263688e3e9d72b63d27ceb11f5edf6db05",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/components/layout/types.ts",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "a98e32ed3e9a1c7bd11b22602b2a332a3ead2f61",
+    "official_blob": "488f2f1cb92c8cfba890c9cb59e0fc7119c17949",
+    "merge_blob": "f947290043d8f8eb40ffc5c7c317a595654d419c",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/components/risk-acknowledgement-dialog.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "c87974e7de3803f0bbb545eeb6b0e231f89e7a67",
+    "official_blob": "1824a3827fafcb169896632a3a639eeda7580173",
+    "merge_blob": "54a69140aafaeda93c032fd4aa9a89a34113be5a",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/context/search-provider.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "036091ac909841a4b0f556b6cc0b9a85bcdd8c47",
+    "official_blob": "3bc8af5318eea45db413d938787d7b2f0c9bff90",
+    "merge_blob": "7cca72bc86682f7b3aaf42924c52f5ae7261c549",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/channels/components/drawers/channel-mutate-drawer.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "053424d44cabc3c9d9524352cfebdf3d992ad2bb",
+    "official_blob": "eb646322f8e9cac6ab09e0e2db5563ebbf807b45",
+    "merge_blob": "bb759ccb6d69b6faba7dc657580e45d9be71af2b",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/channels/hooks/use-channel-mutate-form.ts",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "b0eb06d8504a98d86f21d46982a0cef3d90c1227",
+    "official_blob": "e7e2aa0300b6e74f23a060707a2804349ca0275e",
+    "merge_blob": "31ab3167460ea353389ac20300447540b1423619",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/channels/lib/channel-form.ts",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "c37a806305ec07564fbf359825390a8ea29f3bc7",
+    "official_blob": "8e370dddeddf6a034387c18bd4893b0cf2af7dd2",
+    "merge_blob": "8823025f4d37da7098d451ea0b28cb358439c9c1",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/dashboard/components/models/log-stat-cards.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "5124f4df1c940fe21d0f25b95b8c83ee9a89de19",
+    "official_blob": "eb76b9f82b932a05d13e5c36016cc2137c9cc13f",
+    "merge_blob": "faff8737c3a4465baf8326e2f5964a8d28074ee8",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/dashboard/lib/charts.ts",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "7d25d8884df3e468cb5dee8298bb04f65b48ba38",
+    "official_blob": "21de0e236b6d15237915235e64aaefbcedeb0935",
+    "merge_blob": "68a2eb6fe404a25616806cf5e6b966554accfb27",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/models/__tests__/vendor-management.test.tsx",
+    "merge_resolution": "合并树与官方相同",
+    "local_blob": "3f47fdacb8764097cd9e8a889fc58da1e3c2189b",
+    "official_blob": "f8601c996afc816a11aa715ee6d03923394c649b",
+    "merge_blob": "f8601c996afc816a11aa715ee6d03923394c649b",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/profile/index.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "a8fd1ba149f72af40f1924ac3645834d7bbcba79",
+    "official_blob": "6de80010d205c529005e002d31097a5657fca3d2",
+    "merge_blob": "0a1382c2b85c13aac90eab3b72e60c619face6e0",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/redemption-codes/components/__tests__/redemptions-mutate-drawer.test.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "b72e9970d67b3c5793838c4a515d7d7e4d41b0a6",
+    "official_blob": "bd411945cc2948cef174a898ea7fc21ecdd57410",
+    "merge_blob": "c66d0eb9f7291c65197337dd30fcb12fb66d275e",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/redemption-codes/lib/redemption-form.ts",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "a0358de641053ede179e90617cc3240d7378c94a",
+    "official_blob": "18740a0dcb9da26e7a862f3e8ca06b04296ce00c",
+    "merge_blob": "db5f7e4b3f9e13699030ba8900716c49e5bac8b2",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/security/components/__tests__/access-token-card.test.tsx",
+    "merge_resolution": "合并树与官方相同",
+    "local_blob": "72595b6f9f457cd74945e1fb31dbee15d93bfeab",
+    "official_blob": null,
+    "merge_blob": null,
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/system-info/__tests__/system-tasks-panel.test.tsx",
+    "merge_resolution": "合并树与官方相同",
+    "local_blob": "c8a6bd4a44ea0b130ef4e532822f7b151f75f06f",
+    "official_blob": "7ff6ddc2b687690cc6df4b8d355044082b1c9028",
+    "merge_blob": "7ff6ddc2b687690cc6df4b8d355044082b1c9028",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/system-settings/__tests__/pricing-sync.test.tsx",
+    "merge_resolution": "合并树与官方相同",
+    "local_blob": "5adaabb24e7a14902b7fcd6348e668b540793a3a",
+    "official_blob": "a8af01c2173b1f94de803ad63ac5dce9980c9592",
+    "merge_blob": "a8af01c2173b1f94de803ad63ac5dce9980c9592",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/system-settings/integrations/payment-settings-section.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "2b8b936a442677687f197ba91ddb852de6b3db7b",
+    "official_blob": "892b991bf036a7c1989cb1b950bf7862e9c02048",
+    "merge_blob": "1f12c1d3008a1a60629c71d77ad33bb46423a3c5",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/system-settings/models/model-ratio-table-columns.tsx",
+    "merge_resolution": "合并树与官方相同",
+    "local_blob": "32bf4ad53802ad97b8f28fbf79b311fe3444c3ca",
+    "official_blob": "64aa7186abdd2bcf7446357fedf5338563979039",
+    "merge_blob": "64aa7186abdd2bcf7446357fedf5338563979039",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/system-settings/models/upstream-price-cells.tsx",
+    "merge_resolution": "合并树与官方相同",
+    "local_blob": "5c0b62c35df926db7521559b000931a237a52dc9",
+    "official_blob": "90965c20b098c25536a0ecb5a5e3960db4a5f0b4",
+    "merge_blob": "90965c20b098c25536a0ecb5a5e3960db4a5f0b4",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/system-settings/models/upstream-ratio-sync-helpers.ts",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "93cadfbfc51331aaa76f3c20fec0c8e99133eb13",
+    "official_blob": "389941676c4ffde5df5217cf8805a76f5965d3da",
+    "merge_blob": "7d95b04cab4eead39e2b07fe11b5e1bf94a68841",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/usage-logs/components/columns/common-logs-columns.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "8dfb4154ecf0884df1d0f0ac16906ae5167c0960",
+    "official_blob": "c19b8c07085822db09af8b4325cef23a2f8b11a8",
+    "merge_blob": "5c665d471f2359f1aa0fc138ddddd419b895ae01",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/users/api.ts",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "6db3b92ff332e4ba451b8250c65da8e78854afce",
+    "official_blob": "4f1e8c297af8098c0b4269cb9c6340520480b1d4",
+    "merge_blob": "a12957918c6f863878883cce96843660af1e25bb",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/users/components/__tests__/permissions.test.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "130e665b07d5be361e74c1c3128e4ab69806e513",
+    "official_blob": "836342bcc46a602e371ce1ff12999e72c91e46f2",
+    "merge_blob": "aef49981486504fd475b4ca9b267ab3b16d6e9da",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/users/components/data-table-row-actions.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "c0751c4d6ca32cf01300a821d960a5ac4a4938eb",
+    "official_blob": "d22ff0f15eeca7cec9e893a3b5f4c2c73a44bc60",
+    "merge_blob": "d0b0fe93653a094d744ceee35cf446b21cc47929",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/users/components/users-table.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "ead57b7ee4951805e341f15c17f581932dfde793",
+    "official_blob": "f3caf03997eea06d14be5ac3a818e2f0ee82fc25",
+    "merge_blob": "90911e8418595db819d175588de824c519bd39b0",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/wallet/components/recharge-form-card.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "84cfa748a3edb09d4dcbf5fcc47a1e0ef49a788a",
+    "official_blob": "c98b638ed6d86dc2722fa6ca999103566cd783cd",
+    "merge_blob": "10189dc5ec569744a5c0b33d288505ba6abf2036",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/features/wallet/lib/ui.tsx",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "5575a76a4c5a8f9926a3f38b587c28666c645ab4",
+    "official_blob": "567053bb19157c5f4d67caf2a8a50250944deab5",
+    "merge_blob": "1ecfdc26c6a77915f216e3e0f33fc6e44fdcb5db",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/hooks/use-sidebar-data.ts",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "ab45b3292f817bec2ccde97f753ef45f05909488",
+    "official_blob": "d536b1b099cbdce7d21ba4bebcc8aa9e415368dc",
+    "merge_blob": "1e08c9554593016bcfa336170116304980fe403b",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/hooks/use-sidebar-view.ts",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "66add6b8d3997ffcf800df894be2cd624dd04d76",
+    "official_blob": "b05c4b0fe91856c43bbb42bf3564b0ac6698ce22",
+    "merge_blob": "18ff9358f1c0a66733ef47855fc03e6fa89b9a62",
+    "decision": "沿用上游前端结构，保留本地页面、权限及数据契约；后续前端提交补齐委派授权入口。"
+  },
+  {
+    "path": "web/src/i18n/locales/en.json",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "6c5a085fac869bd1d7a624291fa8fe30337463f4",
+    "official_blob": "bda09fb3f0f94c709824c1972da2d001114230f2",
+    "merge_blob": "5009cea58e127338e5d3ea1a30263a6ab05839ea",
+    "decision": "保留本地业务入口/翻译，并按上游路由和英语键生成；前端构建、类型和业务回归验证。"
+  },
+  {
+    "path": "web/src/i18n/locales/fr.json",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "f0c7eb4f5c46999c66cbe2dd5e900908dd48627b",
+    "official_blob": "b452f33c08aa10d171046ca33552ff674234b43e",
+    "merge_blob": "afcdff73ea20a01777515312da0987badab25953",
+    "decision": "保留本地业务入口/翻译，并按上游路由和英语键生成；前端构建、类型和业务回归验证。"
+  },
+  {
+    "path": "web/src/i18n/locales/ja.json",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "c5f3235b22d58bc8f646255e0b98115607e95b3f",
+    "official_blob": "214b02c2581d6dd675fdce96771ecbae4bb5e5e6",
+    "merge_blob": "8fe4558965ed55de9a8448145cc04e2d3907168f",
+    "decision": "保留本地业务入口/翻译，并按上游路由和英语键生成；前端构建、类型和业务回归验证。"
+  },
+  {
+    "path": "web/src/i18n/locales/ru.json",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "3ebe6c16a370496cbf3017d2ce3a01ea8514b198",
+    "official_blob": "9d98831f97a29421f86ba7f48de3d283c1ca2572",
+    "merge_blob": "91df228deccfc14e901fb8c1d8af931b5628c7e3",
+    "decision": "保留本地业务入口/翻译，并按上游路由和英语键生成；前端构建、类型和业务回归验证。"
+  },
+  {
+    "path": "web/src/i18n/locales/vi.json",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "8e5682aac708fdcdd7cbdf611ae65a43d542558f",
+    "official_blob": "68498a0dd8602623ecc1b6915fb43f1018abfcf7",
+    "merge_blob": "abf8b2c077d778d31ba9f30e9437864248e18943",
+    "decision": "保留本地业务入口/翻译，并按上游路由和英语键生成；前端构建、类型和业务回归验证。"
+  },
+  {
+    "path": "web/src/i18n/locales/zh-TW.json",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "5837e926cfeb3fe5c9bb53811b2dfb23da6d3b25",
+    "official_blob": "ab7a8672d497dfa2b9b0147f229286c8695cbc4b",
+    "merge_blob": "e7750c89cd836d8d6d407059369e2cc50b708d5e",
+    "decision": "保留本地业务入口/翻译，并按上游路由和英语键生成；前端构建、类型和业务回归验证。"
+  },
+  {
+    "path": "web/src/i18n/locales/zh.json",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "5a090d8c4da58440348297adba61b6e63db5496e",
+    "official_blob": "52369e3c2bdc42bcd3bf11f1b055118b7b1796ee",
+    "merge_blob": "3a0ca2bcf6443764e852fd1fd1e4b3b6c33d55b4",
+    "decision": "保留本地业务入口/翻译，并按上游路由和英语键生成；前端构建、类型和业务回归验证。"
+  },
+  {
+    "path": "web/src/i18n/static-keys.ts",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "d5ca83cd49882e2080aec4a79aec288d67dff11c",
+    "official_blob": "3ad77bd537af6ca9d2b3eb335ae051224d3a4e88",
+    "merge_blob": "bc36c194b4ee99024c8d0b5c7327f5cd93c1cab6",
+    "decision": "保留本地业务入口/翻译，并按上游路由和英语键生成；前端构建、类型和业务回归验证。"
+  },
+  {
+    "path": "web/src/routeTree.gen.ts",
+    "merge_resolution": "三方整合/重新生成",
+    "local_blob": "f237391ddec139b68c5af4cce5423f27adfd6310",
+    "official_blob": "fb551c1e421e00c7d0e51c010f896628d7bbcf0a",
+    "merge_blob": "8aefaf8785acfd4dd425c1e5054888b583e88f7b",
+    "decision": "保留本地业务入口/翻译，并按上游路由和英语键生成；前端构建、类型和业务回归验证。"
+  }
+]

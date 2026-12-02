@@ -1,0 +1,72 @@
+{"check":"browser input matches sealed digest","pass":true}
+{"check":"gateway started","pass":true,"loopback_port":10661,"ready_wait_seconds":1.55}
+{"check":"browser production sign-in rendered","pass":true,"actor":"r1"}
+{"check":"browser credentials accepted","pass":true,"actor":"r1","http":200,"user_id":1,"role":100}
+{"check":"user list exposes preview action","pass":true,"target":"a"}
+{"check":"selected preview profile and read-only banner","pass":true,"target":"a","target_id":6,"path":"/profile"}
+{"check":"wallet opened as target and read target invitation","pass":true,"target":"a","path":"/wallet","invitation_blank":true}
+{"check":"exit preview returned dashboard","pass":true,"target":"a","path":"/dashboard/overview"}
+{"check":"post-exit browser self is original Root","pass":true,"user_id":1,"role":100}
+{"check":"user list exposes preview action","pass":true,"target":"b"}
+{"check":"selected preview profile and read-only banner","pass":true,"target":"b","target_id":7,"path":"/profile"}
+{"check":"wallet opened as target and read target invitation","pass":true,"target":"b","path":"/wallet","invitation_blank":false}
+{"check":"exit preview returned dashboard","pass":true,"target":"b","path":"/dashboard/overview"}
+{"check":"post-exit browser self is original Root","pass":true,"user_id":1,"role":100}
+{"check":"login r2","pass":true,"actor":"r2","method":"POST","route":"/api/user/login","phase":"http","http":200,"success":true}
+{"check":"login identity r2","pass":true,"actor":"r2","role":100,"user_id":2,"refresh_cookie_present":true}
+{"check":"login d1","pass":true,"actor":"d1","method":"POST","route":"/api/user/login","phase":"http","http":200,"success":true}
+{"check":"login identity d1","pass":true,"actor":"d1","role":5,"user_id":4,"refresh_cookie_present":true}
+{"check":"browser production sign-in rendered","pass":true,"actor":"d1"}
+{"check":"browser credentials accepted","pass":true,"actor":"d1","http":200,"user_id":4,"role":5}
+{"check":"browser production sign-in rendered","pass":true,"actor":"d2"}
+{"check":"browser credentials accepted","pass":true,"actor":"d2","http":200,"user_id":5,"role":5}
+{"check":"browser production sign-in rendered","pass":true,"actor":"admin"}
+{"check":"browser credentials accepted","pass":true,"actor":"admin","http":200,"user_id":3,"role":10}
+{"check":"role 10 reaches redemption screen through a real menu and sees Create Code","pass":true,"actor":"admin","role":10,"path":"/redemption-codes"}
+{"check":"browser has current operator capabilities none","pass":true,"actor":"d1","stage":"none","read":false,"write":false}
+{"check":"redemption navigation respects permissions none","pass":true,"actor":"d1","stage":"none","menu_visible":false,"expected":false}
+{"check":"direct redemption page respects permissions none","pass":true,"actor":"d1","stage":"none","actual_path":"/403","page_access":false,"expected":false}
+{"check":"create-code action respects permissions none","pass":true,"actor":"d1","stage":"none","actual_path":"/403","create_action":false,"expected":false}
+{"check":"browser has current operator capabilities none","pass":true,"actor":"d2","stage":"none","read":true,"write":false}
+{"check":"redemption navigation respects permissions none","pass":false,"actor":"d2","stage":"none","menu_visible":false,"expected":true}
+{"check":"direct redemption page respects permissions none","pass":false,"actor":"d2","stage":"none","actual_path":"/403","page_access":false,"expected":true}
+{"check":"create-code action respects permissions none","pass":true,"actor":"d2","stage":"none","actual_path":"/403","create_action":false,"expected":false}
+{"check":"read management form browser permission stage read","pass":true,"actor":"r2","method":"GET","route":"/api/user/4","phase":"http","http":200,"success":true}
+{"check":"management proof contract browser permission stage read","pass":true,"actor":"r2","target_id":4,"method":"PUT","route":"/api/user/","expected_step_up":false,"proof_required":false,"http":200,"success":true}
+{"check":"browser has current operator capabilities read","pass":true,"actor":"d1","stage":"read","read":true,"write":false}
+{"check":"redemption navigation respects permissions read","pass":false,"actor":"d1","stage":"read","menu_visible":false,"expected":true}
+{"check":"direct redemption page respects permissions read","pass":false,"actor":"d1","stage":"read","actual_path":"/403","page_access":false,"expected":true}
+{"check":"create-code action respects permissions read","pass":true,"actor":"d1","stage":"read","actual_path":"/403","create_action":false,"expected":false}
+{"check":"browser has current operator capabilities read","pass":true,"actor":"d2","stage":"read","read":true,"write":false}
+{"check":"redemption navigation respects permissions read","pass":false,"actor":"d2","stage":"read","menu_visible":false,"expected":true}
+{"check":"direct redemption page respects permissions read","pass":false,"actor":"d2","stage":"read","actual_path":"/403","page_access":false,"expected":true}
+{"check":"create-code action respects permissions read","pass":true,"actor":"d2","stage":"read","actual_path":"/403","create_action":false,"expected":false}
+{"check":"read management form browser permission stage write","pass":true,"actor":"r2","method":"GET","route":"/api/user/4","phase":"http","http":200,"success":true}
+{"check":"management proof contract browser permission stage write","pass":true,"actor":"r2","target_id":4,"method":"PUT","route":"/api/user/","expected_step_up":false,"proof_required":false,"http":200,"success":true}
+{"check":"browser has current operator capabilities write","pass":true,"actor":"d1","stage":"write","read":true,"write":true}
+{"check":"redemption navigation respects permissions write","pass":false,"actor":"d1","stage":"write","menu_visible":false,"expected":true}
+{"check":"direct redemption page respects permissions write","pass":false,"actor":"d1","stage":"write","actual_path":"/403","page_access":false,"expected":true}
+{"check":"create-code action respects permissions write","pass":false,"actor":"d1","stage":"write","actual_path":"/403","create_action":false,"expected":true}
+{"check":"browser has current operator capabilities write","pass":true,"actor":"d2","stage":"write","read":true,"write":false}
+{"check":"redemption navigation respects permissions write","pass":false,"actor":"d2","stage":"write","menu_visible":false,"expected":true}
+{"check":"direct redemption page respects permissions write","pass":false,"actor":"d2","stage":"write","actual_path":"/403","page_access":false,"expected":true}
+{"check":"create-code action respects permissions write","pass":true,"actor":"d2","stage":"write","actual_path":"/403","create_action":false,"expected":false}
+{"check":"read management form browser permission stage revoked","pass":true,"actor":"r2","method":"GET","route":"/api/user/4","phase":"http","http":200,"success":true}
+{"check":"management proof contract browser permission stage revoked","pass":true,"actor":"r2","target_id":4,"method":"PUT","route":"/api/user/","expected_step_up":false,"proof_required":false,"http":200,"success":true}
+{"check":"browser has current operator capabilities revoked","pass":true,"actor":"d1","stage":"revoked","read":false,"write":false}
+{"check":"redemption navigation respects permissions revoked","pass":true,"actor":"d1","stage":"revoked","menu_visible":false,"expected":false}
+{"check":"direct redemption page respects permissions revoked","pass":true,"actor":"d1","stage":"revoked","actual_path":"/403","page_access":false,"expected":false}
+{"check":"create-code action respects permissions revoked","pass":true,"actor":"d1","stage":"revoked","actual_path":"/403","create_action":false,"expected":false}
+{"check":"browser has current operator capabilities revoked","pass":true,"actor":"d2","stage":"revoked","read":true,"write":false}
+{"check":"redemption navigation respects permissions revoked","pass":false,"actor":"d2","stage":"revoked","menu_visible":false,"expected":true}
+{"check":"direct redemption page respects permissions revoked","pass":false,"actor":"d2","stage":"revoked","actual_path":"/403","page_access":false,"expected":true}
+{"check":"create-code action respects permissions revoked","pass":true,"actor":"d2","stage":"revoked","actual_path":"/403","create_action":false,"expected":false}
+{"check":"logout r2","pass":true,"actor":"r2","method":"POST","route":"/api/user/auth/logout","phase":"http","http":200,"success":true}
+{"check":"logged out session rejected r2","pass":true,"actor":"r2","method":"GET","route":"/api/user/self","phase":"http","http":401,"success":false,"code":"AUTH_SESSION_REVOKED"}
+{"check":"logout d1","pass":true,"actor":"d1","method":"POST","route":"/api/user/auth/logout","phase":"http","http":200,"success":true}
+{"check":"logged out session rejected d1","pass":true,"actor":"d1","method":"GET","route":"/api/user/self","phase":"http","http":401,"success":false,"code":"AUTH_SESSION_REVOKED"}
+{"check":"gateway process stopped","pass":true,"shutdown":"ctrl_c","exit_code":0}
+{"check":"SQLite database closed and checked","pass":true,"checkpoint":[0,0,0],"integrity_ok":true,"sqlite_reader_version":"3.45.3"}
+{"check":"A blank invitation survives actual browser preview","pass":true}
+{"check":"read-only preview leaves balances and awards unchanged","pass":true}
+{"check":"browser source remained identical","pass":true}

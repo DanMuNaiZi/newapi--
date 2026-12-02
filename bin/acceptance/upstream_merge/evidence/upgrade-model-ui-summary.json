@@ -1,0 +1,14 @@
+{
+  "binary": "E:\\.temp\\newapi-merge-04dfcbb7\\gateway-reviewed.exe",
+  "binary_sha256": "b6d5aed73013ab30f5e7aefff68bd5d503a6f75546509a26b6667d6da18ecef9",
+  "started_utc": "2026-12-02T08:37:46+00:00",
+  "input_sha256": "578b678b01bbf7c065428264c6bcdb9802ed3cc2e193f710e750335ff8c6d6a6",
+  "groups": {
+    "model-logs": "pass"
+  },
+  "external_requests_intercepted": 2,
+  "browser_version": "145.0.7632.6",
+  "checks": 104,
+  "failures": 0,
+  "ended_utc": "2026-12-02T08:39:49+00:00"
+}

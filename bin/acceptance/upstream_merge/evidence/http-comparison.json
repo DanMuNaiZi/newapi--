@@ -1,0 +1,96 @@
+{
+  "pass": true,
+  "same_input_digest": true,
+  "input_sha256": "8d35685a875376f781a7183b170cf1b2a71d11a1004c5d1b276241fbcc9b0136",
+  "same_initial_projection": true,
+  "checks": [
+    198,
+    219
+  ],
+  "groups": {
+    "lottery": {
+      "old": "pass",
+      "new": "pass"
+    },
+    "manual_wechat": {
+      "old": "pass",
+      "new": "pass"
+    },
+    "permissions": {
+      "old": "pass",
+      "new": "pass"
+    },
+    "preview": {
+      "old": "pass",
+      "new": "pass"
+    },
+    "subscription_code": {
+      "old": "pass",
+      "new": "pass"
+    }
+  },
+  "after_sections": {
+    "draws": {
+      "equal": true,
+      "old_rows": 2,
+      "new_rows": 2
+    },
+    "lottery": {
+      "equal": true,
+      "old_rows": 2,
+      "new_rows": 2
+    },
+    "notifications": {
+      "equal": true,
+      "old_rows": 3,
+      "new_rows": 3
+    },
+    "participants": {
+      "equal": true,
+      "old_rows": 3,
+      "new_rows": 3
+    },
+    "plan": {
+      "equal": true,
+      "old_rows": 1,
+      "new_rows": 1
+    },
+    "policy": {
+      "equal": true,
+      "old_rows": 5,
+      "new_rows": 5
+    },
+    "redemptions": {
+      "equal": true,
+      "old_rows": 5,
+      "new_rows": 5
+    },
+    "results": {
+      "equal": true,
+      "old_rows": 3,
+      "new_rows": 3
+    },
+    "subscription_orders": {
+      "equal": true,
+      "old_rows": 3,
+      "new_rows": 3
+    },
+    "subscriptions": {
+      "equal": true,
+      "old_rows": 3,
+      "new_rows": 3
+    },
+    "topups": {
+      "equal": true,
+      "old_rows": 3,
+      "new_rows": 3
+    },
+    "users": {
+      "equal": true,
+      "old_rows": 7,
+      "new_rows": 7
+    }
+  },
+  "old_binary_sha256": "ed0880ffa712169c92f3e1fb20b511130a3d5786d9fad583d093a270079f4a24",
+  "new_binary_sha256": "20a3ad006716c32bb262302806fccec245213c16775fe4ed04d9c2583833b0a1"
+}

@@ -1,0 +1,20 @@
+{
+  "binary": "E:\\.temp\\newapi-merge-04dfcbb7\\gateway-reviewed.exe",
+  "binary_sha256": "b6d5aed73013ab30f5e7aefff68bd5d503a6f75546509a26b6667d6da18ecef9",
+  "kind": "upgrade",
+  "started_utc": "2026-12-02T08:44:21+00:00",
+  "input_sha256": "578b678b01bbf7c065428264c6bcdb9802ed3cc2e193f710e750335ff8c6d6a6",
+  "data_inputs_from": "sealed application-generated fixture",
+  "groups": {
+    "permissions": "pass",
+    "preview": "pass",
+    "subscription_code": "pass",
+    "lottery": "pass",
+    "manual_wechat": "pass",
+    "subscription_awards": "pass",
+    "reports_invites": "pass"
+  },
+  "ended_utc": "2026-12-02T08:44:45+00:00",
+  "checks": 314,
+  "failures": 0
+}

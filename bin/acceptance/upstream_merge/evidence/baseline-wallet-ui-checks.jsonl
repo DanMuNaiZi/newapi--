@@ -1,0 +1,23 @@
+{"check":"browser input matches sealed digest","pass":true}
+{"check":"gateway started","pass":true,"loopback_port":40997,"ready_wait_seconds":1.03}
+{"check":"browser production sign-in rendered","pass":true,"actor":"a"}
+{"check":"browser credentials accepted","pass":true,"actor":"a","http":200,"user_id":6,"role":1}
+{"check":"login a","pass":true,"actor":"a","method":"POST","route":"/api/user/login","phase":"http","http":200,"success":true}
+{"check":"login identity a","pass":true,"actor":"a","role":1,"user_id":6,"refresh_cookie_present":true}
+{"check":"browser wallet original subscriptions","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"browser wallet original balance","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"browser wallet current plan","pass":true,"actor":"a","method":"GET","route":"/api/subscription/plans","phase":"http","http":200,"success":true}
+{"check":"browser wallet ordinary purchase cap enforced","pass":true,"actor":"a","method":"POST","route":"/api/subscription/balance/pay","phase":"http","http":200,"success":false,"reason_indicators":["already_or_state","limit","purchase_limit"]}
+{"check":"browser wallet input has modified plan and existing paid instance","pass":true}
+{"check":"browser wallet refreshed subscriptions","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"production wallet reports subscription success with zero quota response","pass":true}
+{"check":"browser wallet balance after code","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":200,"success":true}
+{"check":"browser code grants original snapshot without a wallet credit","pass":true,"instance_delta":1,"wallet_delta":0,"awarded_quota":4321}
+{"check":"redeemed subscription is visible in the normal wallet list","pass":true,"subscription_id":2}
+{"check":"browser wallet after repeat","pass":true,"actor":"a","method":"GET","route":"/api/subscription/self","phase":"http","http":200,"success":true}
+{"check":"browser repeated redemption cannot grant another subscription","pass":true}
+{"check":"logout a","pass":true,"actor":"a","method":"POST","route":"/api/user/auth/logout","phase":"http","http":200,"success":true}
+{"check":"logged out session rejected a","pass":true,"actor":"a","method":"GET","route":"/api/user/self","phase":"http","http":401,"success":false,"code":"AUTH_SESSION_REVOKED"}
+{"check":"gateway process stopped","pass":true,"shutdown":"ctrl_c","exit_code":0}
+{"check":"SQLite database closed and checked","pass":true,"checkpoint":[0,0,0],"integrity_ok":true,"sqlite_reader_version":"3.45.3"}
+{"check":"browser source remained identical","pass":true}

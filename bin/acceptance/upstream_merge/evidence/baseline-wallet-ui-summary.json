@@ -1,0 +1,14 @@
+{
+  "binary": "E:\\.temp\\newapi-merge-04dfcbb7\\baseline\\gateway-ui.exe",
+  "binary_sha256": "4aa4771564a807641b13e0197116c6a8e970e478a7dc05edd5ef4d00b4e43287",
+  "started_utc": "2026-12-02T05:18:22+00:00",
+  "input_sha256": "8d35685a875376f781a7183b170cf1b2a71d11a1004c5d1b276241fbcc9b0136",
+  "groups": {
+    "wallet": "pass"
+  },
+  "external_requests_intercepted": 0,
+  "browser_version": "145.0.7632.6",
+  "checks": 23,
+  "failures": 0,
+  "ended_utc": "2026-12-02T05:18:31+00:00"
+}

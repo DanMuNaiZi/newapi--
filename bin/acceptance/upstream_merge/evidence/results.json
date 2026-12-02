@@ -1,0 +1,613 @@
+{
+  "date": "2026-12-02 Asia/Shanghai",
+  "branch": "codex/merge-upstream-04dfcbb7",
+  "tested_source_sha": "b61c19436f24ee049150bdfed5ce57f6e6746a62",
+  "binary_sha256": "b6d5aed73013ab30f5e7aefff68bd5d503a6f75546509a26b6667d6da18ecef9",
+  "go_toolchain": "go1.26.11",
+  "bun": "1.4.4",
+  "functional": {
+    "baseline-http": {
+      "checks": 275,
+      "passed": 275,
+      "failed": 0,
+      "input_sha256": "578b678b01bbf7c065428264c6bcdb9802ed3cc2e193f710e750335ff8c6d6a6",
+      "binary_sha256": "4aa4771564a807641b13e0197116c6a8e970e478a7dc05edd5ef4d00b4e43287",
+      "summary": "baseline-http-summary.json",
+      "checks_file": "baseline-http-checks.jsonl"
+    },
+    "upgrade-http": {
+      "checks": 314,
+      "passed": 314,
+      "failed": 0,
+      "input_sha256": "578b678b01bbf7c065428264c6bcdb9802ed3cc2e193f710e750335ff8c6d6a6",
+      "binary_sha256": "b6d5aed73013ab30f5e7aefff68bd5d503a6f75546509a26b6667d6da18ecef9",
+      "summary": "upgrade-http-summary.json",
+      "checks_file": "upgrade-http-checks.jsonl"
+    },
+    "baseline-model-ui": {
+      "checks": 63,
+      "passed": 60,
+      "failed": 3,
+      "input_sha256": "578b678b01bbf7c065428264c6bcdb9802ed3cc2e193f710e750335ff8c6d6a6",
+      "binary_sha256": "4aa4771564a807641b13e0197116c6a8e970e478a7dc05edd5ef4d00b4e43287",
+      "summary": "baseline-model-ui-summary.json",
+      "checks_file": "baseline-model-ui-checks.jsonl"
+    },
+    "upgrade-model-ui": {
+      "checks": 104,
+      "passed": 104,
+      "failed": 0,
+      "input_sha256": "578b678b01bbf7c065428264c6bcdb9802ed3cc2e193f710e750335ff8c6d6a6",
+      "binary_sha256": "b6d5aed73013ab30f5e7aefff68bd5d503a6f75546509a26b6667d6da18ecef9",
+      "summary": "upgrade-model-ui-summary.json",
+      "checks_file": "upgrade-model-ui-checks.jsonl"
+    },
+    "baseline-preview-grants-ui": {
+      "checks": 72,
+      "passed": 59,
+      "failed": 13,
+      "input_sha256": "8d35685a875376f781a7183b170cf1b2a71d11a1004c5d1b276241fbcc9b0136",
+      "binary_sha256": "4aa4771564a807641b13e0197116c6a8e970e478a7dc05edd5ef4d00b4e43287",
+      "summary": "baseline-preview-grants-ui-summary.json",
+      "checks_file": "baseline-preview-grants-ui-checks.jsonl"
+    },
+    "upgrade-preview-grants-ui": {
+      "checks": 99,
+      "passed": 99,
+      "failed": 0,
+      "input_sha256": "8d35685a875376f781a7183b170cf1b2a71d11a1004c5d1b276241fbcc9b0136",
+      "binary_sha256": "b6d5aed73013ab30f5e7aefff68bd5d503a6f75546509a26b6667d6da18ecef9",
+      "summary": "upgrade-preview-grants-ui-summary.json",
+      "checks_file": "upgrade-preview-grants-ui-checks.jsonl"
+    },
+    "baseline-wallet-ui": {
+      "checks": 23,
+      "passed": 23,
+      "failed": 0,
+      "input_sha256": "8d35685a875376f781a7183b170cf1b2a71d11a1004c5d1b276241fbcc9b0136",
+      "binary_sha256": "4aa4771564a807641b13e0197116c6a8e970e478a7dc05edd5ef4d00b4e43287",
+      "summary": "baseline-wallet-ui-summary.json",
+      "checks_file": "baseline-wallet-ui-checks.jsonl"
+    },
+    "upgrade-wallet-ui": {
+      "checks": 23,
+      "passed": 23,
+      "failed": 0,
+      "input_sha256": "8d35685a875376f781a7183b170cf1b2a71d11a1004c5d1b276241fbcc9b0136",
+      "binary_sha256": "b6d5aed73013ab30f5e7aefff68bd5d503a6f75546509a26b6667d6da18ecef9",
+      "summary": "upgrade-wallet-ui-summary.json",
+      "checks_file": "upgrade-wallet-ui-checks.jsonl"
+    }
+  },
+  "historical_projections": {
+    "pass": true,
+    "same_input_digest": true,
+    "input_sha256": "578b678b01bbf7c065428264c6bcdb9802ed3cc2e193f710e750335ff8c6d6a6",
+    "same_initial_projection": true,
+    "checks": [
+      275,
+      314
+    ],
+    "groups": {
+      "lottery": {
+        "old": "pass",
+        "new": "pass"
+      },
+      "manual_wechat": {
+        "old": "pass",
+        "new": "pass"
+      },
+      "permissions": {
+        "old": "pass",
+        "new": "pass"
+      },
+      "preview": {
+        "old": "pass",
+        "new": "pass"
+      },
+      "reports_invites": {
+        "old": "pass",
+        "new": "pass"
+      },
+      "subscription_awards": {
+        "old": "pass",
+        "new": "pass"
+      },
+      "subscription_code": {
+        "old": "pass",
+        "new": "pass"
+      }
+    },
+    "after_sections": {
+      "draws": {
+        "equal": true,
+        "old_rows": 5,
+        "new_rows": 5
+      },
+      "lottery": {
+        "equal": true,
+        "old_rows": 5,
+        "new_rows": 5
+      },
+      "notifications": {
+        "equal": true,
+        "old_rows": 6,
+        "new_rows": 6
+      },
+      "participants": {
+        "equal": true,
+        "old_rows": 6,
+        "new_rows": 6
+      },
+      "plan": {
+        "equal": true,
+        "old_rows": 1,
+        "new_rows": 1
+      },
+      "policy": {
+        "equal": true,
+        "old_rows": 9,
+        "new_rows": 9
+      },
+      "redemptions": {
+        "equal": true,
+        "old_rows": 7,
+        "new_rows": 7
+      },
+      "results": {
+        "equal": true,
+        "old_rows": 6,
+        "new_rows": 6
+      },
+      "subscription_orders": {
+        "equal": true,
+        "old_rows": 3,
+        "new_rows": 3
+      },
+      "subscriptions": {
+        "equal": true,
+        "old_rows": 7,
+        "new_rows": 7
+      },
+      "topups": {
+        "equal": true,
+        "old_rows": 3,
+        "new_rows": 3
+      },
+      "users": {
+        "equal": true,
+        "old_rows": 7,
+        "new_rows": 7
+      }
+    },
+    "old_binary_sha256": "4aa4771564a807641b13e0197116c6a8e970e478a7dc05edd5ef4d00b4e43287",
+    "new_binary_sha256": "b6d5aed73013ab30f5e7aefff68bd5d503a6f75546509a26b6667d6da18ecef9"
+  },
+  "root_go": {
+    "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\reviewed-go-all.jsonl",
+    "sha256": "77a20a30127bd2a50ce6a5e15c9263607df541994850e4ab1893a270905d6fcd",
+    "counts": {
+      "package_skip": 37,
+      "test_pass": 7054,
+      "package_pass": 50,
+      "test_skip": 85
+    },
+    "exit": 0,
+    "command": "go test -mod=readonly -count=1 -timeout 120m -json ./...",
+    "skips_verified_in_real_matrix": [
+      "github.com/QuantumNous/new-api/controller::TestAPITokenAuditDatabaseMatrix/mysql/separate_log=false",
+      "github.com/QuantumNous/new-api/controller::TestAPITokenAuditDatabaseMatrix/mysql/separate_log=true",
+      "github.com/QuantumNous/new-api/controller::TestAPITokenAuditDatabaseMatrix/postgres/separate_log=false",
+      "github.com/QuantumNous/new-api/controller::TestAPITokenAuditDatabaseMatrix/postgres/separate_log=true",
+      "github.com/QuantumNous/new-api/controller::TestAuditDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/controller::TestAuditDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/controller::TestChannelAffinityRetryPriorities/mysql",
+      "github.com/QuantumNous/new-api/controller::TestChannelAffinityRetryPriorities/postgres",
+      "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch/mysql",
+      "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch/postgres",
+      "github.com/QuantumNous/new-api/controller::TestIndependentAuditLogStores/clickhouse/upgrade=false",
+      "github.com/QuantumNous/new-api/controller::TestIndependentAuditLogStores/clickhouse/upgrade=true",
+      "github.com/QuantumNous/new-api/controller::TestIndependentAuditLogStores/mysql/upgrade=false",
+      "github.com/QuantumNous/new-api/controller::TestIndependentAuditLogStores/mysql/upgrade=true",
+      "github.com/QuantumNous/new-api/controller::TestIndependentAuditLogStores/postgres/upgrade=false",
+      "github.com/QuantumNous/new-api/controller::TestIndependentAuditLogStores/postgres/upgrade=true",
+      "github.com/QuantumNous/new-api/controller::TestLogExportDatabaseMatrix/clickhouse",
+      "github.com/QuantumNous/new-api/controller::TestLogExportDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/controller::TestLogExportDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/controller::TestModelDeletionDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/controller::TestModelDeletionDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/controller::TestModelManagementDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/controller::TestModelManagementDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/controller::TestModelPricingConversionDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/controller::TestModelPricingConversionDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/controller::TestModelSquareGroupVisibility/mysql",
+      "github.com/QuantumNous/new-api/controller::TestModelSquareGroupVisibility/postgres",
+      "github.com/QuantumNous/new-api/controller::TestModelSquareOrderFollowsSavedSetting/mysql",
+      "github.com/QuantumNous/new-api/controller::TestModelSquareOrderFollowsSavedSetting/postgres",
+      "github.com/QuantumNous/new-api/controller::TestPreConsumePolicyDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/controller::TestPreConsumePolicyDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/controller::TestProviderChannelManagementDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/controller::TestProviderChannelManagementDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/controller::TestRecoveredChannelUsageSeparateDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/controller::TestRecoveredChannelUsageSeparateDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/controller::TestRequestPolicyRoutingDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/controller::TestRequestPolicyRoutingDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/controller::TestSharedModelPluginPricingDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/controller::TestSharedModelPluginPricingDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/controller::TestTokenMigrationFromChar48ToVarchar128MySQL",
+      "github.com/QuantumNous/new-api/controller::TestTokenMigrationFromChar48ToVarchar128Postgres",
+      "github.com/QuantumNous/new-api/controller::TestVendorManagementDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/controller::TestVendorManagementDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/middleware::TestDistributeModelAvailability/mysql",
+      "github.com/QuantumNous/new-api/middleware::TestDistributeModelAvailability/postgres",
+      "github.com/QuantumNous/new-api/middleware::TestRouteTaskPluginEndpointUsesSelectedChannel/mysql",
+      "github.com/QuantumNous/new-api/middleware::TestRouteTaskPluginEndpointUsesSelectedChannel/postgres",
+      "github.com/QuantumNous/new-api/model::TestAuditLogSortIndexDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/model::TestAuditLogSortIndexDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/model::TestAuthCacheIntegrityDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/model::TestAuthCacheIntegrityDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/model::TestBatchSetChannelTagDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/model::TestBatchSetChannelTagDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/model::TestChannelPriorityDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/model::TestChannelPriorityDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/model::TestDeleteFinishedSystemTasksDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/model::TestDeleteFinishedSystemTasksDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/model::TestExactAccountEmailLookup/mysql",
+      "github.com/QuantumNous/new-api/model::TestExactAccountEmailLookup/postgres",
+      "github.com/QuantumNous/new-api/model::TestInferencePresetSettingsAndDatabaseRoundTrip/mysql",
+      "github.com/QuantumNous/new-api/model::TestInferencePresetSettingsAndDatabaseRoundTrip/postgres",
+      "github.com/QuantumNous/new-api/model::TestJSONColumnDatabaseRoundTrip/mysql",
+      "github.com/QuantumNous/new-api/model::TestJSONColumnDatabaseRoundTrip/postgres",
+      "github.com/QuantumNous/new-api/model::TestMigratePrefillGroupUniquenessMySQL",
+      "github.com/QuantumNous/new-api/model::TestMigratePrefillGroupUniquenessPostgreSQL",
+      "github.com/QuantumNous/new-api/model::TestMigrateTokenKeyUniquenessMySQL",
+      "github.com/QuantumNous/new-api/model::TestMigrateTokenKeyUniquenessPostgreSQL",
+      "github.com/QuantumNous/new-api/model::TestMigrationSchemaStability/mysql",
+      "github.com/QuantumNous/new-api/model::TestMigrationSchemaStability/postgres",
+      "github.com/QuantumNous/new-api/model::TestRequestPolicyDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/model::TestRequestPolicyDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/model::TestScheduledChannelDatabaseRowLock",
+      "github.com/QuantumNous/new-api/model::TestSystemTaskHistoryDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/model::TestSystemTaskHistoryDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/model::TestTaskPluginGatewayIDConvergesUnderConcurrentCreation/mysql",
+      "github.com/QuantumNous/new-api/model::TestTaskPluginGatewayIDConvergesUnderConcurrentCreation/postgres",
+      "github.com/QuantumNous/new-api/model::TestUnfinishedTaskQueriesDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/model::TestUnfinishedTaskQueriesDatabaseMatrix/postgres",
+      "github.com/QuantumNous/new-api/model::TestUserSessionPreviousRefreshHashMigrationConfiguredDatabases/mysql",
+      "github.com/QuantumNous/new-api/model::TestUserSessionPreviousRefreshHashMigrationConfiguredDatabases/postgres",
+      "github.com/QuantumNous/new-api/pkg/perf_metrics::TestPerformanceAggregationAndFlush/mysql",
+      "github.com/QuantumNous/new-api/pkg/perf_metrics::TestPerformanceAggregationAndFlush/postgres",
+      "github.com/QuantumNous/new-api/service::TestFixedPriceBillingDatabaseMatrix/mysql",
+      "github.com/QuantumNous/new-api/service::TestFixedPriceBillingDatabaseMatrix/postgres"
+    ],
+    "remaining_optional_skips": [
+      "github.com/QuantumNous/new-api/controller::TestVLLMStatusLive"
+    ],
+    "counts_include_subtests": true,
+    "native_platform": "windows/amd64"
+  },
+  "database_versions": {
+    "SQLite": "3.50.4",
+    "MySQL": "5.7.44",
+    "PostgreSQL": "18.3",
+    "ClickHouse": "25.8.10.7"
+  },
+  "upgrades": {
+    "cases": 28,
+    "boots": 56,
+    "source_backups": 21,
+    "result": "migration-verdict.json",
+    "first_attempt_exit": 1,
+    "postgres_fresh_retry_exit": 0
+  },
+  "go_matrix_runs_and_repairs": {
+    "dec02-go-full": {
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\dec02-go-full.jsonl",
+      "sha256": "60dbe8159b24ce8bb7926057387f9ed03f8f6641795ab8588ada4e26441d7d00",
+      "counts": {
+        "package_skip": 37,
+        "test_pass": 7197,
+        "package_pass": 49,
+        "test_skip": 68,
+        "test_fail": 43,
+        "package_fail": 1
+      },
+      "exit": 1,
+      "failed_tests": [
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs",
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs/batch_duplicate_keys",
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs/batch_one_channel",
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs/batch_preserves_whitespace",
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs/empty_batch",
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs/multi_preserves_trimmed_blank",
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs/multi_to_single",
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs/multi_whitespace_only",
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs/multiple_chunks",
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs/single",
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs/single_multiline_json",
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs/vertex_api_key_batch",
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs/vertex_array",
+        "github.com/QuantumNous/new-api/controller::TestAddChannelReturnsCreatedIDs/vertex_multi",
+        "github.com/QuantumNous/new-api/controller::TestEmailKeyStatusIsDerivedAndReadOnly",
+        "github.com/QuantumNous/new-api/controller::TestEmailOptionsNeverReturnResendCredentials",
+        "github.com/QuantumNous/new-api/controller::TestEmailProviderCannotActivateIncompleteResend",
+        "github.com/QuantumNous/new-api/controller::TestEmailProviderCannotActivateIncompleteResend/invalid_key",
+        "github.com/QuantumNous/new-api/controller::TestEmailProviderCannotActivateIncompleteResend/invalid_sender",
+        "github.com/QuantumNous/new-api/controller::TestEmailProviderCannotActivateIncompleteResend/missing_key",
+        "github.com/QuantumNous/new-api/controller::TestEmailProviderCannotActivateIncompleteResend/missing_sender",
+        "github.com/QuantumNous/new-api/controller::TestEmailProviderOptionRejectsInvalidValues",
+        "github.com/QuantumNous/new-api/controller::TestEmailProviderOptionRejectsInvalidValues/#00",
+        "github.com/QuantumNous/new-api/controller::TestEmailProviderOptionRejectsInvalidValues/SMTP",
+        "github.com/QuantumNous/new-api/controller::TestEmailProviderOptionRejectsInvalidValues/both",
+        "github.com/QuantumNous/new-api/controller::TestEmailProviderOptionRejectsInvalidValues/smtp,resend",
+        "github.com/QuantumNous/new-api/controller::TestLogExportDatabaseMatrix",
+        "github.com/QuantumNous/new-api/controller::TestLogExportDatabaseMatrix/clickhouse",
+        "github.com/QuantumNous/new-api/controller::TestOAuthRegistrationPersistsInviter",
+        "github.com/QuantumNous/new-api/controller::TestOAuthRegistrationPersistsInviter/invalid",
+        "github.com/QuantumNous/new-api/controller::TestOAuthRegistrationPersistsInviter/missing",
+        "github.com/QuantumNous/new-api/controller::TestOAuthRegistrationPersistsInviter/valid",
+        "github.com/QuantumNous/new-api/controller::TestProviderChannelManagementDatabaseMatrix",
+        "github.com/QuantumNous/new-api/controller::TestProviderChannelManagementDatabaseMatrix/sqlite",
+        "github.com/QuantumNous/new-api/controller::TestRemovingCredentialsRevokesThem",
+        "github.com/QuantumNous/new-api/controller::TestRemovingCredentialsRevokesThem/batch_delete",
+        "github.com/QuantumNous/new-api/controller::TestRemovingCredentialsRevokesThem/delete",
+        "github.com/QuantumNous/new-api/controller::TestResendSettingsChangesKeepActiveDeliveryWorking",
+        "github.com/QuantumNous/new-api/controller::TestResendSettingsChangesKeepActiveDeliveryWorking/active_key_cleared",
+        "github.com/QuantumNous/new-api/controller::TestResendSettingsChangesKeepActiveDeliveryWorking/active_sender_renamed",
+        "github.com/QuantumNous/new-api/controller::TestResendSettingsChangesKeepActiveDeliveryWorking/active_sender_the_parser_rejects",
+        "github.com/QuantumNous/new-api/controller::TestResendSettingsChangesKeepActiveDeliveryWorking/inactive_sender_saved_before_its_key",
+        "github.com/QuantumNous/new-api/controller::TestUpdateOptionValidatesEpaySignSettings"
+      ]
+    },
+    "dec02-extra-matrix": {
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\dec02-extra-matrix.jsonl",
+      "sha256": "f7b30c547290961f98d0eccfffd18d02e0e785b74227a8179c6f90aa1cf5c511",
+      "counts": {
+        "test_pass": 487,
+        "package_pass": 4,
+        "test_skip": 6,
+        "test_fail": 12,
+        "package_fail": 1
+      },
+      "exit": 1,
+      "failed_tests": [
+        "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch",
+        "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch/mysql",
+        "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch/postgres",
+        "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch/sqlite",
+        "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch/sqlite/invalid_{",
+        "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch/sqlite/invalid_{\"ids\":[\"1\"]}",
+        "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch/sqlite/invalid_{\"ids\":[0]}",
+        "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch/sqlite/invalid_{\"ids\":[1,-1]}",
+        "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch/sqlite/invalid_{\"ids\":[1,1,1,1,1,1,1,1,1,1,1,",
+        "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch/sqlite/invalid_{\"ids\":[]}",
+        "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch/sqlite/invalid_{\"ids\":null}",
+        "github.com/QuantumNous/new-api/controller::TestDeleteRedemptionBatch/sqlite/invalid_{}"
+      ]
+    },
+    "dec02-remaining-matrix": {
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\dec02-remaining-matrix.jsonl",
+      "sha256": "a055a96d8acf1b2ef2c703a4b97364d9c6a43278f6f14d7304ad8ed8c243e1cf",
+      "counts": {
+        "test_pass": 129,
+        "package_pass": 3
+      },
+      "exit": 0
+    },
+    "dec02-residual-matrix": {
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\dec02-residual-matrix.jsonl",
+      "sha256": "0b5819530db741730addab4cce85d4372f8a85b1338f9ac5a2a694c919492357",
+      "counts": {
+        "test_pass": 251,
+        "package_pass": 1
+      },
+      "exit": 0
+    },
+    "dec02-fixtures-verified": {
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\dec02-fixtures-verified.jsonl",
+      "sha256": "ef938be1a1567563c2d5fb47517eb81294a247a941ed60cdd63a5a74f5949f20",
+      "counts": {
+        "test_pass": 61,
+        "package_pass": 1
+      },
+      "exit": 0
+    },
+    "dec02-provider-fixtures": {
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\dec02-provider-fixtures.jsonl",
+      "sha256": "538dabed350b2e91b5114915d7e36c9433b835aabb30e10596f2a660cfcc8d37",
+      "counts": {
+        "test_pass": 55,
+        "package_pass": 1
+      },
+      "exit": 0
+    },
+    "dec02-row-lock-mysql": {
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\dec02-row-lock-mysql.jsonl",
+      "sha256": "7fe27f706be7834be6c54a1b581eeb6c44301961bf143768094ca40f98a98878",
+      "counts": {
+        "test_pass": 1,
+        "package_pass": 1
+      },
+      "exit": 0
+    },
+    "dec02-row-lock-postgres": {
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\dec02-row-lock-postgres.jsonl",
+      "sha256": "6b4e28f70d9c8a51a40963e0cbf09d9f148fab6dfa2f7fdd0c573160cc0253d7",
+      "counts": {
+        "test_pass": 1,
+        "package_pass": 1
+      },
+      "exit": 0
+    },
+    "dec02-legacy-redemption": {
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\dec02-legacy-redemption.jsonl",
+      "sha256": "b28fcef39033b612f9c520853d5eff438235377d3634671ed38b20f6f227ab00",
+      "counts": {
+        "test_pass": 16,
+        "package_pass": 1
+      },
+      "exit": 0
+    },
+    "dec02-quota-audit-final": {
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\dec02-quota-audit-final.jsonl",
+      "sha256": "bca2366aea9168a3771f5c73f01771ea2c77de8ac31264af450b69da62c8f795",
+      "counts": {
+        "test_pass": 1,
+        "package_pass": 1
+      },
+      "exit": 0
+    },
+    "reviewed-websocket": {
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\reviewed-websocket.jsonl",
+      "sha256": "a3206ce1826a8403bbe53fc02a7325b885a0ec97cfd1dc261609516f984a1f86",
+      "counts": {
+        "test_pass": 160,
+        "package_pass": 24,
+        "package_skip": 27
+      },
+      "exit": 0
+    },
+    "release-stream-settled": {
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\release-stream-settled.jsonl",
+      "sha256": "a72442ac4b752d0f6d1a330ed915be9c9ed236731c76ac7b7603443507bc638b",
+      "counts": {
+        "test_pass": 8,
+        "package_pass": 1
+      },
+      "exit": 0
+    },
+    "reviewed-independent-logs": {
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\reviewed-independent-logs.jsonl",
+      "sha256": "21acf0bd9cb43e7b576f429513f1f099c756112e1e2b55b236d83c26b640d3ea",
+      "counts": {
+        "test_pass": 19,
+        "package_pass": 1
+      },
+      "exit": 0
+    }
+  },
+  "independent_go_modules": [
+    {
+      "module": "relaykit",
+      "test": 0,
+      "build": 0
+    },
+    {
+      "module": "tokenkit",
+      "test": 0,
+      "build": 0
+    },
+    {
+      "module": "pluginkit",
+      "test": 0,
+      "build": 0
+    }
+  ],
+  "independent_module_commands": [
+    "GOWORK=off go test -mod=readonly -count=1 ./...",
+    "GOWORK=off go build -mod=readonly ./..."
+  ],
+  "frontend": {
+    "affected": {
+      "files": 75,
+      "tests": 784,
+      "exit": 0,
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\dec02-frontend-affected.log",
+      "sha256": "3d92e3be8a7b3ac874c941cea633ee0ad54a09723c6ecbdcfdcf8aca741f42f7"
+    },
+    "channel_actions": {
+      "files": 1,
+      "tests": 7,
+      "exit": 0,
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\dec02-channel-tests.log",
+      "sha256": "38b1296f0866be33240211fd4d6eb179013f6d42956ba27ef8f80768fecc03a3"
+    },
+    "last_log_changes": {
+      "files": 25,
+      "tests": 462,
+      "exit": 0,
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\release-usage-logs-green.log",
+      "sha256": "41db3c5472e25f5b554bdbeea7815af8304f6ff895d01a35b74eedb4519b61bf"
+    },
+    "history_and_moved_pages": {
+      "files": 12,
+      "tests": 156,
+      "exit": 0,
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\handoff-history-ui.log",
+      "sha256": "63aac3e0db55e3758b8794f1d80a9a016ef16ba078840942e9eb3fab018211f1"
+    },
+    "distinct_counts_note": "Runs overlap. Baseline and candidate counts are not added."
+  },
+  "build_checks": {
+    "frozen_install": {
+      "command": "bun install --frozen-lockfile",
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\dec02-frozen.log",
+      "sha256": "8beaa04632af7a73b49b457a653e5710bf0dbde52f867d9339b79460a35f508f"
+    },
+    "typecheck": {
+      "command": "bun run typecheck",
+      "exit": 0,
+      "sha256": "77ab0a9e2026ff5543ec4f095549c3b38d67ed37bb2d0d8216c5a872fb418710",
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\handoff-types.log"
+    },
+    "lint": {
+      "command": "bun run lint",
+      "exit": 0,
+      "sha256": "faf57f498a978de9836fc599fa4189faeec7d4a686a83860256cc73b47f7a850",
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\handoff-lint.log"
+    },
+    "format": {
+      "command": "bun run format:check",
+      "exit": 0,
+      "sha256": "ec0b9cf201a5a6c7fea634a6a3e4d289e9aff93a84cb7ad4bdd290db9ad45329",
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\handoff-format.log"
+    },
+    "frontend": {
+      "command": "bun run build",
+      "exit": 0,
+      "sha256": "7b997803655b6bac99d00d2f6d3cb9aec98b899c84753628b0c86ec3c7aac41c",
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\release-frontend-build.log"
+    },
+    "root_build_all": {
+      "command": "go build -mod=readonly ./...",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\reviewed-build-all.log"
+    },
+    "embedded_executable": {
+      "command": "go build -mod=readonly -o gateway-reviewed.exe .",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "log": "E:\\.temp\\newapi-merge-04dfcbb7\\evidence\\reviewed-build.log"
+    }
+  },
+  "release_security": {
+    "tool": "govulncheck v1.9.0",
+    "vulnerability_database_updated_utc": "2026-11-24 15:56:00",
+    "baseline_exit": 3,
+    "baseline_reachable": [
+      "GO-2026-6278"
+    ],
+    "final_exit": 0,
+    "final_reachable": [],
+    "package_findings_without_detected_call_path": 2,
+    "module_findings_without_detected_call_path": 1,
+    "from": "github.com/gorilla/websocket v1.5.3",
+    "to": "github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4",
+    "module_origin_commit": "d67f41855da42d7bccd9ef050c49f7e54e783b95",
+    "direct_lockfiles": [
+      "go.mod",
+      "go.sum"
+    ],
+    "source_check": "govulncheck ./...",
+    "baseline_log_sha256": "809d1b4e59cda4b523fcc76886bb05252201f97ca65b94e504dc17b4fae4682d",
+    "final_log_sha256": "5a6844915fa046320970b8f2e3819e6f1c1cbd789ed9f964c33cbece3a89a2f3"
+  },
+  "unverified_external": [
+    "live GitHub OAuth provider",
+    "real third-party notification delivery",
+    "live vLLM endpoint",
+    "Docker/Buildx container image and remote GitHub Actions/GHCR publication"
+  ],
+  "artifact_root": "E:\\.temp\\newapi-merge-04dfcbb7"
+}

@@ -1,0 +1,63 @@
+{"check":"browser input matches sealed digest","pass":true}
+{"check":"gateway started","pass":true,"loopback_port":38361,"ready_wait_seconds":0.52}
+{"check":"login r1","pass":true,"actor":"r1","method":"POST","route":"/api/user/login","phase":"http","http":200,"success":true}
+{"check":"login identity r1","pass":true,"actor":"r1","role":100,"user_id":1,"refresh_cookie_present":true}
+{"check":"login d2","pass":true,"actor":"d2","method":"POST","route":"/api/user/login","phase":"http","http":200,"success":true}
+{"check":"login identity d2","pass":true,"actor":"d2","role":5,"user_id":5,"refresh_cookie_present":true}
+{"check":"browser production sign-in rendered","pass":true,"actor":"a"}
+{"check":"browser credentials accepted","pass":true,"actor":"a","http":200,"user_id":6,"role":1}
+{"check":"normal log page listed all three sealed records","pass":true,"actor":"a","source":"/api/log/self","records":3}
+{"check":"raw record respects actual-model permission","pass":true,"actor":"a","record":"2","expected_actual":false,"saw_actual":false}
+{"check":"raw record respects actual-model permission","pass":true,"actor":"a","record":"5","expected_actual":false,"saw_actual":false}
+{"check":"raw record respects actual-model permission","pass":false,"actor":"a","record":"legacy","expected_actual":false,"saw_actual":true}
+{"check":"three rendered rows expose their detail actions","pass":true,"actor":"a"}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"a","displayed_row":0,"expected_actual":false,"detail_has_request":false,"detail_has_upstream":false}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"a","displayed_row":1,"expected_actual":false,"detail_has_request":true,"detail_has_upstream":false}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"a","displayed_row":2,"expected_actual":false,"detail_has_request":false,"detail_has_upstream":false}
+{"check":"browser production sign-in rendered","pass":true,"actor":"d1"}
+{"check":"browser credentials accepted","pass":true,"actor":"d1","http":200,"user_id":4,"role":5}
+{"check":"normal log page listed all three sealed records","pass":true,"actor":"d1","source":"/api/log","records":3}
+{"check":"raw record respects actual-model permission","pass":true,"actor":"d1","record":"2","expected_actual":false,"saw_actual":false}
+{"check":"raw record respects actual-model permission","pass":true,"actor":"d1","record":"5","expected_actual":false,"saw_actual":false}
+{"check":"raw record respects actual-model permission","pass":false,"actor":"d1","record":"legacy","expected_actual":false,"saw_actual":true}
+{"check":"three rendered rows expose their detail actions","pass":true,"actor":"d1"}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"d1","displayed_row":0,"expected_actual":false,"detail_has_request":false,"detail_has_upstream":false}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"d1","displayed_row":1,"expected_actual":false,"detail_has_request":true,"detail_has_upstream":false}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"d1","displayed_row":2,"expected_actual":false,"detail_has_request":false,"detail_has_upstream":false}
+{"check":"browser production sign-in rendered","pass":true,"actor":"r1"}
+{"check":"browser credentials accepted","pass":true,"actor":"r1","http":200,"user_id":1,"role":100}
+{"check":"normal log page listed all three sealed records","pass":true,"actor":"r1","source":"/api/log","records":3}
+{"check":"raw record respects actual-model permission","pass":true,"actor":"r1","record":"2","expected_actual":true,"saw_actual":true}
+{"check":"raw record respects actual-model permission","pass":true,"actor":"r1","record":"5","expected_actual":true,"saw_actual":true}
+{"check":"raw record respects actual-model permission","pass":true,"actor":"r1","record":"legacy","expected_actual":true,"saw_actual":true}
+{"check":"three rendered rows expose their detail actions","pass":true,"actor":"r1"}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"r1","displayed_row":0,"expected_actual":true,"detail_has_request":true,"detail_has_upstream":true}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"r1","displayed_row":1,"expected_actual":true,"detail_has_request":true,"detail_has_upstream":true}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"r1","displayed_row":2,"expected_actual":true,"detail_has_request":true,"detail_has_upstream":true}
+{"check":"browser production sign-in rendered","pass":true,"actor":"d2"}
+{"check":"browser credentials accepted","pass":true,"actor":"d2","http":200,"user_id":5,"role":5}
+{"check":"normal log page listed all three sealed records","pass":true,"actor":"d2","source":"/api/log","records":3}
+{"check":"raw record respects actual-model permission","pass":true,"actor":"d2","record":"2","expected_actual":true,"saw_actual":true}
+{"check":"raw record respects actual-model permission","pass":true,"actor":"d2","record":"5","expected_actual":true,"saw_actual":true}
+{"check":"raw record respects actual-model permission","pass":true,"actor":"d2","record":"legacy","expected_actual":true,"saw_actual":true}
+{"check":"three rendered rows expose their detail actions","pass":true,"actor":"d2"}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"d2","displayed_row":0,"expected_actual":true,"detail_has_request":true,"detail_has_upstream":true}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"d2","displayed_row":1,"expected_actual":true,"detail_has_request":true,"detail_has_upstream":true}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"d2","displayed_row":2,"expected_actual":true,"detail_has_request":true,"detail_has_upstream":true}
+{"check":"read management form revoke actual-model-only grant","pass":true,"actor":"r1","method":"GET","route":"/api/user/5","phase":"http","http":200,"success":true}
+{"check":"management proof contract revoke actual-model-only grant","pass":true,"actor":"r1","target_id":5,"method":"PUT","route":"/api/user/","expected_step_up":false,"proof_required":false,"http":200,"success":true}
+{"check":"normal log page listed all three sealed records","pass":true,"actor":"d2","source":"/api/log","records":3}
+{"check":"raw record respects actual-model permission","pass":true,"actor":"d2","record":"2","expected_actual":false,"saw_actual":false}
+{"check":"raw record respects actual-model permission","pass":true,"actor":"d2","record":"5","expected_actual":false,"saw_actual":false}
+{"check":"raw record respects actual-model permission","pass":false,"actor":"d2","record":"legacy","expected_actual":false,"saw_actual":true}
+{"check":"three rendered rows expose their detail actions","pass":true,"actor":"d2"}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"d2","displayed_row":0,"expected_actual":false,"detail_has_request":false,"detail_has_upstream":false}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"d2","displayed_row":1,"expected_actual":false,"detail_has_request":true,"detail_has_upstream":false}
+{"check":"rendered log detail respects actual-model permission","pass":true,"actor":"d2","displayed_row":2,"expected_actual":false,"detail_has_request":false,"detail_has_upstream":false}
+{"check":"logout d2","pass":true,"actor":"d2","method":"POST","route":"/api/user/auth/logout","phase":"http","http":200,"success":true}
+{"check":"logged out session rejected d2","pass":true,"actor":"d2","method":"GET","route":"/api/user/self","phase":"http","http":401,"success":false,"code":"AUTH_SESSION_REVOKED"}
+{"check":"logout r1","pass":true,"actor":"r1","method":"POST","route":"/api/user/auth/logout","phase":"http","http":200,"success":true}
+{"check":"logged out session rejected r1","pass":true,"actor":"r1","method":"GET","route":"/api/user/self","phase":"http","http":401,"success":false,"code":"AUTH_SESSION_REVOKED"}
+{"check":"gateway process stopped","pass":true,"shutdown":"ctrl_c","exit_code":0}
+{"check":"SQLite database closed and checked","pass":true,"checkpoint":[0,0,0],"integrity_ok":true,"sqlite_reader_version":"3.45.3"}
+{"check":"browser source remained identical","pass":true}

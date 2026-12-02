@@ -1,0 +1,14 @@
+{
+  "original_main_sha": "68344f62af966660fbb938f852e6353f0de09b22",
+  "original_branch": "main",
+  "original_status": "?? pelican-ride.html",
+  "pelican_sha256": "267674271ceaf7481fbc60394c187bf32bc638d0b7c6025cde72f483d3ca739b",
+  "delivery_branch": "codex/merge-upstream-04dfcbb7",
+  "delivery_code_sha": "b61c19436f24ee049150bdfed5ce57f6e6746a62",
+  "merge_parents": [
+    "68344f62af966660fbb938f852e6353f0de09b22",
+    "04dfcbb7128982d78b63a2ecb15f6d20c7305f44"
+  ],
+  "upstream_sha": "04dfcbb7128982d78b63a2ecb15f6d20c7305f44",
+  "merge_base": "9a0be8750a6d736d9692535ed2cd68f8eec46529"
+}

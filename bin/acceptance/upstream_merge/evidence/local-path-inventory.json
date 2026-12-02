@@ -1,0 +1,2679 @@
+{
+  "refs": {
+    "ancestor": "9a0be8750a6d736d9692535ed2cd68f8eec46529",
+    "local": "68344f62af966660fbb938f852e6353f0de09b22",
+    "official": "04dfcbb7128982d78b63a2ecb15f6d20c7305f44",
+    "delivered": "b61c19436f24ee049150bdfed5ce57f6e6746a62"
+  },
+  "counts": {
+    "整合后的对象": 175,
+    "保留本地对象": 336,
+    "采用上游对象": 17,
+    "旧文件移除": 1
+  },
+  "local_change_paths": 529,
+  "both_changed": 168,
+  "conflict_paths": 87,
+  "review_notes": {
+    "backend_oauth_locales": "旧 oauth.github_* 三个键迁到 API 英语 message_key 及七语前端键。GitHub 注册限制、白名单和已有绑定登录以真实处理器回归。",
+    "security_tests": "旧 access-token-card.test.tsx 的本地变化仅为请求 params 的类型标注。上游 access-tokens-card.test.tsx、access-token-create-dialog.test.tsx、后端 PAT scope/审计/旧令牌过渡测试承接实际行为。",
+    "settings_sidebar": "原 getNavGroups(t,access) 的配置访问限制由 use-sidebar-view.ts 组织有效许可，独立设置导航与审计开关由 sidebar-config 回归。",
+    "ui_type_style": "confirm-dialog 的 className 简化、pricing filters 集合排序、table 模块的 type import、列及测试中 params 类型、JSX 排版随上游。日期、提交快照、选择结果及用户操作均在业务回归层核对。",
+    "privacy_and_billing": "168 个同路径变更中的实质取舍和受影响入口见根目录验收表及 merge-resolutions.json。该清单按 Git blob 身份判断文件去向，行为验证由根目录用例给出。"
+  },
+  "paths_by_disposition": {
+    "整合后的对象": [
+      {
+        "path": ".github/workflows/ci.yml",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": ".github/workflows/feature-recovery-validation.yml",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "Dockerfile",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "README.md",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "README.zh_CN.md",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "common/constants.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "common/str.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "constant/context_key.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/access_token_audit_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/audit.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "controller/auth_flow_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/channel-test.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "controller/channel.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "controller/channel_authz.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/channel_multi_key_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/channel_test_internal_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/feature_recovery_database_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/github_registration.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/log.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "controller/model_list_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/model_management_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/oauth.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "controller/option.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/passkey_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/pricing.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "controller/redemption.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "controller/relay.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "controller/relay_error_display.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/relay_model_visibility_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/responses_websocket_test.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "controller/security_enrollment_test.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "controller/subscription.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/task.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/theme_compat_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/topup.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/user.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "controller/user_preview_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "go.mod",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "go.sum",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "main.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "middleware/auth.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "middleware/distributor.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "model/channel.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "model/log.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "model/log_other.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/main.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "model/option.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "model/redemption.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "model/subscription.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/subscription_priority_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/system_task.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "model/task.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/topup.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/user.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "oauth/github.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "oauth/types.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "relay/channel/api_request_getbody_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "relay/common/relay_info.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "relay/common/relay_info_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "relay/helper/price.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "relay/helper/price_test.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "relay/mjproxy_handler.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "relay/relay_task.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "relay/response_model_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "relay/responses_websocket.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "relay/responses_websocket_error.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "relaykit/dto/channel_settings.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "relaykit/go.mod",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "relaykit/go.sum",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "relaykit/types/error.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "router/api-router.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "router/channel-router.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "router/channel_router_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "router/github_registration.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "router/public-pool-router.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "router/referral-campaign-router.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/billing.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/channel_error.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/error.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/group.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/log_info_generate.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/quota.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "service/relay_error.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "service/responses_usage.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/responses_usage_test.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "service/task_billing.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "service/task_billing_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/task_polling.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "service/text_quota.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "service/text_quota_test.go",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "setting/operation_setting/payment_setting.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "types/price_data.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/bun.lock",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/package.json",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/components/ai-elements/prompt-input.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/command-menu.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/components/layout/config/system-settings.config.ts",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/components/layout/types.ts",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/components/risk-acknowledgement-dialog.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/context/search-provider.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/channels/api.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/components/__tests__/responses-websocket-setting.test.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/components/channels-columns.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/components/channels-dialogs.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/components/channels-provider.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/components/data-table-bulk-actions.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/components/data-table-row-actions.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/components/drawers/channel-mutate-drawer.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/channels/hooks/use-channel-mutate-form.ts",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/channels/lib/channel-configuration.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/lib/channel-form-errors.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/lib/channel-form.ts",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/channels/types.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/dashboard/components/flow/flow-charts.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/dashboard/components/models/log-stat-cards.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/dashboard/index.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/dashboard/lib/charts.ts",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/lottery/admin.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/components/lottery-plan-row-actions.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/components/lottery-plans-table.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/profile/components/sidebar-modules-card.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/profile/index.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/redemption-codes/components/__tests__/bulk-delete.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/redemption-codes/components/__tests__/redemptions-export.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/redemption-codes/components/__tests__/redemptions-mutate-drawer.test.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/redemption-codes/components/redemptions-mutate-drawer.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/redemption-codes/components/redemptions-provider.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/redemption-codes/lib/__tests__/redemption-form.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/redemption-codes/lib/redemption-form.ts",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/subscriptions/components/subscriptions-mutate-drawer.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/__tests__/pricing-sync.test.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/system-settings/integrations/payment-settings-section.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/system-settings/models/__tests__/group-settings.test.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/models/upstream-ratio-sync-helpers.ts",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/system-settings/request-policies/__tests__/routing.test.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/request-policies/use-save-policy.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/types.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/task-plugins/__tests__/marketplace-install-dialog.test.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/task-plugins/components/plugin-detail-sheet.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/__tests__/access.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/components/__tests__/cost-display.test.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/components/__tests__/detail-preview.test.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/components/__tests__/mobile-card.test.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/components/__tests__/usage-facts.test.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/components/columns/common-logs-columns.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/usage-logs/components/common-log-mobile-card.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/components/dialogs/details-dialog.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/hooks/use-usage-log-access.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/lib/format.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/types.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/users/api.ts",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/users/components/__tests__/permissions.test.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/users/components/data-table-row-actions.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/users/components/users-mutate-drawer.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/users/components/users-table.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/wallet/components/recharge-form-card.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/wallet/lib/payment.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/lib/ui.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/hooks/__tests__/sidebar-config.test.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/hooks/use-sidebar-data.ts",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/hooks/use-sidebar-view.ts",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/i18n/locales/en.json",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/i18n/locales/fr.json",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/i18n/locales/ja.json",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/i18n/locales/ru.json",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/i18n/locales/vi.json",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/i18n/locales/zh-TW.json",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/i18n/locales/zh.json",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/i18n/static-keys.ts",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/lib/__tests__/server-error-notifications.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/lib/admin-permissions.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/lib/model-provider.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routeTree.gen.ts",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/routes/_authenticated/lotteries/-index.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/_authenticated/lotteries/admin.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      }
+    ],
+    "保留本地对象": [
+      {
+        "path": ".github/workflows/docker-ghcr-main.yml",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": ".gitignore",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "PRODUCT.md",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "common/identity.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "common/identity_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "common/url_validator.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "common/url_validator_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "constant/group.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/billing_option_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/channel_authz_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/channel_error.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/channel_error_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/channel_usage.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/channel_usage_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/lottery.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/lottery_reward_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/lottery_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/manual_wechat_payment.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/manual_wechat_payment_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/option_claude_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/option_gemini_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/option_manual_wechat_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/public_pool.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/public_pool_option_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/public_pool_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/redemption_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/referral_campaign.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/relay_error_display_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/task_log_view_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/usage_rankings.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "controller/usage_rankings_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "docs/superpowers/plans/2026-07-15-lottery-admin-usability.md",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "docs/superpowers/specs/2026-07-15-lottery-admin-usability-design.md",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "dto/reward.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "middleware/cors.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "middleware/cors_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "middleware/distributor_model_visibility_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/channel_error_record.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/channel_error_record_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/channel_usage.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/channel_usage_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/clickhouse_log_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/db_time.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/github_registration_whitelist.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/log_format_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/log_other_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/lottery.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/lottery_reward_snapshot_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/lottery_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/manual_wechat_payment.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/manual_wechat_payment_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/public_pool.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/public_pool_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/quota_reserve_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/redemption_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/referral_campaign.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/referral_review.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/reward.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/usage_rankings.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "model/usage_rankings_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "relay/responses_websocket_error_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "relaykit/dto/channel_error_display_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "relaykit/dto/notify.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "relaykit/types/error_client_copy_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "router/authz-router.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "router/manual_wechat_payment_router_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/authz/assignment.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/authz/authz_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/authz/override.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/authz/resources_management.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/authz/role.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/channel_affinity_usage_cache_test.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "service/channel_error_sanitize_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/error_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/log_info_generate_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/lottery_notify.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/lottery_task.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/manual_wechat_payment.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/manual_wechat_payment_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/public_pool.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/public_pool_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/referral_reward.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/reward.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/usage_rankings.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/usage_rankings_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/user_preview.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "service/user_preview_test.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "setting/operation_setting/public_pool_setting.go",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/scripts/format-with-protected-headers.mjs",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/scripts/sync-i18n.mjs",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-discord.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-docker.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-facebook.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-figma.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-github.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-gitlab.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-gmail.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-linuxdo.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-medium.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-notion.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-skype.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-slack.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-stripe.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-telegram.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-trello.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-wechat.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-whatsapp.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/brand-icons/icon-zoom.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/clerk-full-logo.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/clerk-logo.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/custom/icon-dir.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/custom/icon-layout-compact.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/custom/icon-layout-default.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/custom/icon-layout-full.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/custom/icon-sidebar-floating.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/custom/icon-sidebar-inset.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/custom/icon-sidebar-sidebar.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/custom/icon-theme-dark.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/custom/icon-theme-light.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/custom/icon-theme-system.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/assets/logo.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/__tests__/user-preview-banner.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/ai-elements/__tests__/prompt-input.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/ai-elements/__tests__/response-fade-render.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/ai-elements/__tests__/response-fade.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/ai-elements/response-fade.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/ai-elements/response-renderer-inline.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/ai-elements/web-preview.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/copy-button.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/data-table/core/column-header.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/data-table/toolbar/faceted-filter.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/data-table/toolbar/view-options.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/layout/components/footer.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/layout/components/nav-link-item.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/layout/components/public-navigation.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/layout/components/top-nav.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/layout/config/top-nav.config.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/layout/lib/url-utils.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/long-text.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/page-transition.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/provider-badge.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/remote-icon.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/reward-amount-field.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/search.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/tag-input.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/components/user-preview-banner.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/context/search-context.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/auth/lib/oauth-callback-mode.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/auth/lib/validation.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/components/dialogs/channel-error-records-dialog.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/components/dialogs/channel-usage-summary-dialog.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/components/dialogs/inference-status-dialog.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/lib/channel-error-display-rule.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/lib/channel-error-display-rule.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/lib/channel-error-display.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/lib/channel-field-update.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/lib/channel-form-icon.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/lib/header-passthrough.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/lib/index.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/lib/model-categories.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/lib/model-mapping-rules.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/lib/model-mapping-validation.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/channels/lib/upstream-update-utils.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/dashboard/components/models/models-chart-preferences.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/dashboard/components/models/models-filter-dialog.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/dashboard/components/overview/overview-dashboard.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/dashboard/components/ui/panel-wrapper.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/dashboard/hooks/use-report-access.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/dashboard/lib/api-info.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/dashboard/lib/text.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/home/components/gateway-card.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/home/components/hero-terminal-demo.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/home/components/scrolling-icons.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/home/constants.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/keys/components/data-table-bulk-actions.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/keys/constants.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/api.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/components/lottery-dashboard-panel.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/components/lottery-icon.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/components/lottery-participant-editor.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/components/lottery-plan-create-drawer.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/components/lottery-plan-details-drawer.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/components/lottery-plan-edit-drawer.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/components/lottery-plan-form.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/components/lottery-user-details-drawer.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/components/lottery-user-multi-select.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/lib/admin-form.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/lib/admin-form.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/lib/admin-list.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/lib/admin-list.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/lib/pagination.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/lib/pagination.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/lib/status.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/lib/user-options.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/lib/user-options.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/lottery/types.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/__tests__/page-permissions.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/__tests__/payment-dialog.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/__tests__/settings-card.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/__tests__/settings-validation.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/__tests__/subscription-payment.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/__tests__/topup-confirmation.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/api.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/components/manual-payment-orders-table.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/components/manual-wechat-payment-dialog.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/components/manual-wechat-settings-card.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/lib/manual-wechat-order.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/lib/manual-wechat-settings-schema.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/manual-payments/types.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/models/components/deployment-access-guard.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/models/components/prefill-group-shared.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/models/lib/deployments-utils.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/pricing/components/model-details-api.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/pricing/components/model-details-apps.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/pricing/lib/mock-stats.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/profile/__tests__/preview.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/public-pool/__tests__/admin-actions.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/public-pool/admin.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/public-pool/api.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/public-pool/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/public-pool/types.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/rankings/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/rankings/lib/format.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/redemption-codes/components/redemptions-columns.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/redemption-codes/components/redemptions-export-dialog.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/redemption-codes/types.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/redemption-codes/types.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/referral-campaigns/__tests__/admin-interactions.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/referral-campaigns/__tests__/review-decisions.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/referral-campaigns/admin.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/referral-campaigns/api.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/referral-campaigns/components/referral-campaign-form-drawer.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/referral-campaigns/components/referral-review-drawer.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/referral-campaigns/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/referral-campaigns/lib/admin-form.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/referral-campaigns/types.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/security/components/__tests__/login-session-utils.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/subscriptions/api.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/subscriptions/components/dialogs/subscription-purchase-dialog.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/subscriptions/components/subscriptions-provider.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/subscriptions/constants.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/subscriptions/lib/consume-priority.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/subscriptions/lib/consume-priority.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/subscriptions/lib/index.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/subscriptions/lib/plan-form.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/subscriptions/types.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/__tests__/access.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/__tests__/task-public-address.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/api.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/auth/__tests__/github-whitelist.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/auth/__tests__/oauth-settings.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/auth/custom-oauth/components/preset-selector.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/auth/github-registration-whitelist.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/auth/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/auth/oauth-section.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/auth/section-registry.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/content/dashboard-section.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/general/pricing-section.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/integrations/utils.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/maintenance/config.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/maintenance/sidebar-modules-section.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/models/utils.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/request-policies/api.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/request-policies/decision-record.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/request-policies/policy-label.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/request-policies/related-policy-link.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/request-policies/routing-form.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/request-policies/routing-section.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/utils/access.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-settings/utils/json-parser.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/task-plugins/__tests__/enabled-option.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/task-plugins/__tests__/plugin-icon-image.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/task-plugins/components/javascript-viewer.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/task-plugins/lib/host-protocols.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/__tests__/mobile-layout.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/__tests__/task-details.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/components/__tests__/quota-adjustment.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/components/__tests__/reject-reason.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/components/task-logs-filter-bar.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/components/usage-logs-mobile-card.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/components/usage-logs-provider.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/components/usage-logs-table.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/data/schema.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/lib/columns.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-rankings/api.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-rankings/hooks/use-usage-rankings.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-rankings/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-rankings/types.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/users/components/data-table-bulk-actions.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/users/lib/user-actions.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/users/lib/user-form.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/__tests__/affiliate-rewards.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/__tests__/preview.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/components/affiliate-rewards-card.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/components/creem-products-section.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/components/dialogs/payment-confirm-dialog.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/components/subscription-plans-card.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/constants.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/hooks/use-payment.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/hooks/use-redemption.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/hooks/use-topup-info.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/lib/payment.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/lib/redemption-result.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/lib/redemption-result.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/wallet/types.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/hooks/use-reward-quota-config.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/hooks/use-sidebar-config.test.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/hooks/use-sidebar-config.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/hooks/use-table-url-state.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/lib/__tests__/iframe-sandbox.test.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/lib/auth-session.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/lib/http-client.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/lib/http-status-code-rules.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/lib/iframe-sandbox.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/lib/localized-text.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/lib/reward-amount.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/lib/roles.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/lib/session-hint.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/lib/utils.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/__root.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/_authenticated/chat/$chatId.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/_authenticated/lotteries/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/_authenticated/manual-payments/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/_authenticated/public-pool/admin.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/_authenticated/public-pool/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/_authenticated/referral-campaigns/admin.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/_authenticated/referral-campaigns/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/_authenticated/system-settings/auth/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/_authenticated/system-settings/billing/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/_authenticated/system-settings/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/_authenticated/system-settings/route.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/routes/_authenticated/usage-rankings/index.tsx",
+        "both_changed": false,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/stores/user-preview-store.ts",
+        "both_changed": false,
+        "merge_conflict": false
+      }
+    ],
+    "采用上游对象": [
+      {
+        "path": "i18n/keys.go",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "i18n/locales/en.yaml",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "i18n/locales/zh-CN.yaml",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "i18n/locales/zh-TW.yaml",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/components/confirm-dialog.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/components/layout/lib/sidebar-view-registry.ts",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/models/__tests__/vendor-management.test.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/pricing/constants.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/pricing/lib/filters.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/subscriptions/components/subscriptions-columns.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/system-info/__tests__/system-tasks-panel.test.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/system-settings/models/model-ratio-table-columns.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/system-settings/models/upstream-price-cells.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      },
+      {
+        "path": "web/src/features/system-settings/models/upstream-ratio-sync-table.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/task-plugins/__tests__/plugin-url.test.ts",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/usage-logs/audit/components/audit-log-filter-bar.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      },
+      {
+        "path": "web/src/features/users/components/users-provider.tsx",
+        "both_changed": true,
+        "merge_conflict": false
+      }
+    ],
+    "旧文件移除": [
+      {
+        "path": "web/src/features/security/components/__tests__/access-token-card.test.tsx",
+        "both_changed": true,
+        "merge_conflict": true
+      }
+    ]
+  }
+}

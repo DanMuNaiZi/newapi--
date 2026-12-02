@@ -1,0 +1,104 @@
+{
+  "pass": true,
+  "same_input_digest": true,
+  "input_sha256": "578b678b01bbf7c065428264c6bcdb9802ed3cc2e193f710e750335ff8c6d6a6",
+  "same_initial_projection": true,
+  "checks": [
+    275,
+    314
+  ],
+  "groups": {
+    "lottery": {
+      "old": "pass",
+      "new": "pass"
+    },
+    "manual_wechat": {
+      "old": "pass",
+      "new": "pass"
+    },
+    "permissions": {
+      "old": "pass",
+      "new": "pass"
+    },
+    "preview": {
+      "old": "pass",
+      "new": "pass"
+    },
+    "reports_invites": {
+      "old": "pass",
+      "new": "pass"
+    },
+    "subscription_awards": {
+      "old": "pass",
+      "new": "pass"
+    },
+    "subscription_code": {
+      "old": "pass",
+      "new": "pass"
+    }
+  },
+  "after_sections": {
+    "draws": {
+      "equal": true,
+      "old_rows": 5,
+      "new_rows": 5
+    },
+    "lottery": {
+      "equal": true,
+      "old_rows": 5,
+      "new_rows": 5
+    },
+    "notifications": {
+      "equal": true,
+      "old_rows": 6,
+      "new_rows": 6
+    },
+    "participants": {
+      "equal": true,
+      "old_rows": 6,
+      "new_rows": 6
+    },
+    "plan": {
+      "equal": true,
+      "old_rows": 1,
+      "new_rows": 1
+    },
+    "policy": {
+      "equal": true,
+      "old_rows": 9,
+      "new_rows": 9
+    },
+    "redemptions": {
+      "equal": true,
+      "old_rows": 7,
+      "new_rows": 7
+    },
+    "results": {
+      "equal": true,
+      "old_rows": 6,
+      "new_rows": 6
+    },
+    "subscription_orders": {
+      "equal": true,
+      "old_rows": 3,
+      "new_rows": 3
+    },
+    "subscriptions": {
+      "equal": true,
+      "old_rows": 7,
+      "new_rows": 7
+    },
+    "topups": {
+      "equal": true,
+      "old_rows": 3,
+      "new_rows": 3
+    },
+    "users": {
+      "equal": true,
+      "old_rows": 7,
+      "new_rows": 7
+    }
+  },
+  "old_binary_sha256": "4aa4771564a807641b13e0197116c6a8e970e478a7dc05edd5ef4d00b4e43287",
+  "new_binary_sha256": "b6d5aed73013ab30f5e7aefff68bd5d503a6f75546509a26b6667d6da18ecef9"
+}
