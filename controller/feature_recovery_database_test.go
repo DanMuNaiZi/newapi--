@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -339,6 +340,73 @@ func verifyRecoveredFeatureTransactions(t *testing.T) {
 		stored, err := model.GetUserById(user.Id, true)
 		require.NoError(t, err)
 		assert.Equal(t, 9, stored.Quota)
+	})
+
+	t.Run("redemption_legacy_atomicity", func(t *testing.T) {
+		first := newRecoveryMatrixUser(t, "legacy-code-first", 0)
+		second := newRecoveryMatrixUser(t, "legacy-code-second", 0)
+		for index, rewardType := range []any{"", nil} {
+			code := model.Redemption{Key: fmt.Sprintf("legacy-type-%d", index), Name: "Historical wallet code", Status: common.RedemptionCodeStatusEnabled, Quota: 123}
+			require.NoError(t, model.DB.Create(&code).Error)
+			require.NoError(t, model.DB.Model(&code).UpdateColumn("reward_type", rewardType).Error)
+			outcome, err := model.Redeem(code.Key, first.Id)
+			require.NoError(t, err)
+			assert.Equal(t, model.RedemptionRewardQuota, outcome.RewardType)
+			assert.Equal(t, 123, outcome.Quota)
+		}
+		for _, code := range []model.Redemption{
+			{Key: "legacy-expired", Status: common.RedemptionCodeStatusEnabled, Quota: 50, ExpiredTime: common.GetTimestamp() - 60},
+			{Key: "legacy-used", Status: common.RedemptionCodeStatusUsed, Quota: 50},
+			{Key: "legacy-invalid-snapshot", Status: common.RedemptionCodeStatusEnabled, RewardType: model.RedemptionRewardSubscription, SubscriptionPlanId: 999999, SubscriptionSnapshot: "not json"},
+		} {
+			require.NoError(t, model.DB.Create(&code).Error)
+			_, err := model.Redeem(code.Key, first.Id)
+			require.ErrorIs(t, err, model.ErrRedeemFailed)
+			var stored model.Redemption
+			require.NoError(t, model.DB.First(&stored, code.Id).Error)
+			assert.Equal(t, code.Status, stored.Status)
+			assert.Zero(t, stored.UsedUserId)
+			assert.Zero(t, stored.RedeemedTime)
+		}
+		_, err := model.Redeem("nonexistent-legacy-code", first.Id)
+		require.ErrorIs(t, err, model.ErrRedeemFailed)
+		beforeRace, err := model.GetUserById(first.Id, true)
+		require.NoError(t, err)
+		assert.Equal(t, 246, beforeRace.Quota, "failed redemptions grant no wallet credit")
+		shared := model.Redemption{Key: "legacy-two-owner-race", Status: common.RedemptionCodeStatusEnabled, Quota: 777}
+		require.NoError(t, model.DB.Create(&shared).Error)
+		start := make(chan struct{})
+		outcomes := make(chan int, 2)
+		var workers sync.WaitGroup
+		for _, userID := range []int{first.Id, second.Id} {
+			workers.Go(func() {
+				<-start
+				if _, err := model.Redeem(shared.Key, userID); err == nil {
+					outcomes <- userID
+				}
+			})
+		}
+		close(start)
+		workers.Wait()
+		close(outcomes)
+		winners := make([]int, 0, 2)
+		for userID := range outcomes {
+			winners = append(winners, userID)
+		}
+		require.Len(t, winners, 1, "one code has exactly one winning owner")
+		require.NoError(t, model.DB.First(&shared, shared.Id).Error)
+		assert.Equal(t, winners[0], shared.UsedUserId)
+		assert.Equal(t, common.RedemptionCodeStatusUsed, shared.Status)
+		var users []model.User
+		require.NoError(t, model.DB.Where("id IN ?", []int{first.Id, second.Id}).Find(&users).Error)
+		var total int
+		for _, user := range users {
+			total += user.Quota
+		}
+		assert.Equal(t, 246+777, total)
+		var subscriptions int64
+		require.NoError(t, model.DB.Model(&model.UserSubscription{}).Where("user_id IN ?", []int{first.Id, second.Id}).Count(&subscriptions).Error)
+		assert.Zero(t, subscriptions, "legacy wallet codes and failed subscription grants create no subscription")
 	})
 
 	t.Run("public_pool_reward_retry", func(t *testing.T) {
