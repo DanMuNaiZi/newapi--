@@ -73,7 +73,7 @@ func AppendRelayLogAdminInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo,
 	}
 	other.SetAdmin("use_channel", ctx.GetStringSlice("use_channel"))
 	if relayInfo != nil {
-		if relayInfo.IsModelMapped {
+		if relayInfo.ChannelMeta != nil && relayInfo.IsModelMapped {
 			requestModel := relayInfo.ClientModelName()
 			if requestModel != "" && relayInfo.UpstreamModelName != "" && requestModel != relayInfo.UpstreamModelName {
 				other.SetPublic("request_model_name", requestModel)
@@ -151,7 +151,7 @@ func AppendResponseModelLogInfo(relayInfo *relaycommon.RelayInfo, other *model.L
 		return
 	}
 	visible := *observation
-	if relayInfo.IsModelMapped {
+	if relayInfo.ChannelMeta != nil && relayInfo.IsModelMapped {
 		visible.RequestedModel = relayInfo.ClientModelName()
 		visible.UpstreamModel = visible.RequestedModel
 		visible.ReturnedModel = relaycommon.ClientVisibleErrorMessage(relayInfo, visible.ReturnedModel)

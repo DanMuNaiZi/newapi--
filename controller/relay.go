@@ -104,11 +104,15 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	defer func() {
 		if newAPIError != nil {
 			service.RecordRequestPolicyTermination(c, newAPIError)
-			logger.LogError(c, common.LogText("relay error: %s", common.LocalLogPreview(newAPIError.Error())))
+			upstreamURLs := common.UpstreamAddresses(c)
+			publicMessage := service.SanitizeUpstreamErrorMessage(relaycommon.ClientVisibleErrorMessage(relayInfo, newAPIError.MaskSensitiveError(upstreamURLs...)), common.GetContextKeyString(c, constant.ContextKeyChannelKey))
+			logger.LogError(c, common.LogText("relay error: %s", common.LocalLogPreview(publicMessage)))
 			clientError := buildClientRelayError(relayFormat, relayInfo, newAPIError, errorDisplayPolicy)
+			if errorDisplayPolicy == nil {
+				clientError.SetMessage(publicMessage)
+			}
 			clientError.SetMessage(common.MessageWithRequestId(clientError.Error(), requestId))
 			relaycommon.MaskMappedModelInClientError(relayInfo, clientError)
-			upstreamURLs := common.UpstreamAddresses(c)
 			if relayFormat != types.RelayFormatOpenAIRealtime && c.Writer.Written() &&
 				strings.HasPrefix(c.Writer.Header().Get("Content-Type"), "text/event-stream") {
 				writeRelayStreamError(c, relayFormat, clientError)
@@ -235,6 +239,16 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 		// The request plugins' reply checks read the answer this attempt
 		// writes; without a reply instance nothing changes.
+		if relayFormat == types.RelayFormatOpenAIResponses {
+			relayInfo.ProjectStreamFailure = func(failure *types.NewAPIError) *types.NewAPIError {
+				service.ResetStatusCode(failure, c.GetString("status_code_mapping"))
+				channelError := types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan())
+				policy := processRelayChannelError(c, *channelError, failure, relayInfo)
+				clientErr := buildClientRelayError(relayFormat, relayInfo, failure, policy)
+				clientErr.SetMessage(common.MessageWithRequestId(clientErr.Error(), requestId))
+				return clientErr
+			}
+		}
 		finishReply := requestplugin.Reply(c, relayFormat, relayInfo)
 		switch relayFormat {
 		case types.RelayFormatOpenAIRealtime:
@@ -261,6 +275,13 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		service.RecordPolicyFailure(c, channel.Id, newAPIError, decision)
 		if shouldProcessRelayChannelError(newAPIError) {
 			errorDisplayPolicy = processRelayChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError, relayInfo)
+		} else if newAPIError.GetErrorType() == types.ErrorTypeNewAPIError {
+			// Request plugins can reject an outbound attempt locally. Keep the
+			// diagnostic record without applying channel policy or changing health.
+			switch newAPIError.GetErrorCode() {
+			case types.ErrorCodeRequestRejected, types.ErrorCodeRequestPluginFailed, types.ErrorCodeResponseRejected:
+				service.RecordRelayErrorLog(c, channel.Id, newAPIError, relayInfo)
+			}
 		}
 
 		if decision.Action != "retry" {

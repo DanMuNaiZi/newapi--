@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -59,7 +58,9 @@ func setupResponsesWSRequestTest(t *testing.T) (*model.User, *model.Token) {
 	t.Setenv("SQL_DSN", os.Getenv("TEST_RESPONSES_SQL_DSN"))
 	t.Setenv("LOG_SQL_DSN", os.Getenv("TEST_RESPONSES_LOG_SQL_DSN"))
 	common.IsMasterNode, common.MemoryCacheEnabled, common.RedisEnabled = false, false, false
-	common.SQLitePath = filepath.Join(t.TempDir(), "responses.db")
+	// These transport tests do not reopen the database; avoid disk sync delays
+	// racing the real socket deadlines. Explicit integration DSNs still take precedence.
+	common.SQLitePath = ":memory:"
 	require.NoError(t, model.InitDB())
 	db := model.DB
 	sqlDB, err := db.DB()
@@ -540,6 +541,10 @@ func TestResponsesWebSocketTransportErrorsApplyChannelPolicy(t *testing.T) {
 			if tc.timeout {
 				constant.StreamingTimeout = 1
 			}
+			var updates <-chan struct{}
+			if !tc.accepted {
+				updates = watchResponsesTokenUpdates(t)
+			}
 			require.NoError(t, fixture.client.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.create","stream_id":"planner","model":"ws-billing","input":"hi"}`)))
 			if tc.accepted {
 				assert.Equal(t, "response.created", readResponsesWSTestEvent(t, fixture.client)["type"])
@@ -548,6 +553,9 @@ func TestResponsesWebSocketTransportErrorsApplyChannelPolicy(t *testing.T) {
 			assert.Equal(t, "error", failure["type"])
 			assert.Equal(t, "planner", failure["stream_id"])
 			assert.Equal(t, float64(http.StatusServiceUnavailable), failure["status"])
+			if !tc.accepted {
+				waitResponsesTokenRefund(t, fixture.token, updates)
+			}
 			fixture.closeAndWait(t)
 			var expectedQuota []int
 			if tc.accepted {
@@ -641,6 +649,39 @@ func readResponsesWSTestEvent(t *testing.T, client *websocket.Conn) map[string]a
 	var event map[string]any
 	require.NoError(t, common.Unmarshal(data, &event))
 	return event
+}
+
+// Refund runs asynchronously. Observe committed writes so the balance is checked
+// after the refund and before the next test replaces the global database.
+func watchResponsesTokenUpdates(t *testing.T) <-chan struct{} {
+	t.Helper()
+	updates := make(chan struct{}, 4)
+	require.NoError(t, model.DB.Callback().Update().After("gorm:commit_or_rollback_transaction").Register("responses-ws-refund", func(tx *gorm.DB) {
+		if tx.Error == nil && tx.Statement.Table == "tokens" {
+			select {
+			case updates <- struct{}{}:
+			default:
+			}
+		}
+	}))
+	return updates
+}
+
+func waitResponsesTokenRefund(t *testing.T, token *model.Token, updates <-chan struct{}) {
+	t.Helper()
+	deadline := time.NewTimer(3 * time.Second)
+	defer deadline.Stop()
+	for {
+		require.NoError(t, model.DB.First(token, token.Id).Error)
+		if token.RemainQuota == 3000 {
+			break
+		}
+		select {
+		case <-updates:
+		case <-deadline.C:
+			t.Fatal("request did not refund its token reservation")
+		}
+	}
 }
 
 func assertResponsesWSAccounting(t *testing.T, fixture *responsesWSBillingTest, expectedQuotas []int) {
@@ -972,17 +1013,7 @@ func TestResponsesWebSocketInitialUpstreamRejectionRefundsReservation(t *testing
 				_, _, _ = ws.ReadMessage()
 			})
 			tokenID <- fixture.token.Id
-			// Refund is asynchronous. Observe committed token writes instead of waiting
-			// a fixed delay or returning while its worker still uses the test database.
-			updates := make(chan struct{}, 4)
-			require.NoError(t, model.DB.Callback().Update().After("gorm:commit_or_rollback_transaction").Register("responses-ws-refund", func(tx *gorm.DB) {
-				if tx.Error == nil && tx.Statement.Table == "tokens" {
-					select {
-					case updates <- struct{}{}:
-					default:
-					}
-				}
-			}))
+			updates := watchResponsesTokenUpdates(t)
 			require.NoError(t, fixture.client.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.create","model":"ws-billing","input":"hi","max_output_tokens":10}`)))
 			rejection := readResponsesWSTestEvent(t, fixture.client)
 			assert.Equal(t, "error", rejection["type"])
@@ -992,19 +1023,7 @@ func TestResponsesWebSocketInitialUpstreamRejectionRefundsReservation(t *testing
 			assert.Contains(t, rejectionError["message"], "上游服务暂时不可用")
 			assert.Contains(t, rejectionError["message"], "responses-ws-billing-ws-0")
 			assert.Equal(t, 2000, <-preConsumed, "the rejected request reserved quota before contacting upstream")
-			deadline := time.NewTimer(3 * time.Second)
-			defer deadline.Stop()
-			for {
-				require.NoError(t, model.DB.First(fixture.token, fixture.token.Id).Error)
-				if fixture.token.RemainQuota == 3000 {
-					break
-				}
-				select {
-				case <-updates:
-				case <-deadline.C:
-					t.Fatal("initial rejection did not refund the token reservation")
-				}
-			}
+			waitResponsesTokenRefund(t, fixture.token, updates)
 			fixture.closeAndWait(t)
 			assertResponsesWSAccounting(t, fixture, nil)
 			var channelErrors []model.ChannelErrorRecord
@@ -1033,7 +1052,7 @@ func TestResponsesStreamOutcomesPreserveAccounting(t *testing.T) {
 			{name: "failed-missing-fixed", expression: `tier("request", fixed(0.002))`, terminal: `{"type":"response.failed","response":{"id":"first","status":"failed"}}`, failed: true},
 			{name: "failed-actual-usage", expression: `tier("input", p * 2)`, terminal: `{"type":"response.failed","response":{"id":"first","status":"failed","usage":{"input_tokens":1000,"output_tokens":10,"total_tokens":1010}}}`, failed: true},
 			{name: "failed-estimated-output", expression: `tier("output", c * 2000)`, terminal: `{"type":"response.failed","response":{"id":"first","status":"failed","usage":null}}`, delta: true, failed: true},
-			{name: "response-error-null-fixed", expression: `tier("request", fixed(0.002))`, terminal: `{"type":"response.error","response":{"id":"first","status":"failed","usage":null,"error":{"code":"server_error","message":"sensitive upstream detail"}}}`, failed: true},
+			{name: "response-error-null-fixed", expression: `tier("request", fixed(0.002))`, terminal: `{"type":"response.error","message":"sensitive upstream detail","metadata":{"key":"private-frame-field"},"response":{"id":"first","status":"failed","usage":null,"error":{"code":"server_error","message":"sensitive upstream detail"}}}`, failed: true},
 			{name: "response-error-actual-usage-image", expression: `tier("input", p * 2)`, terminal: `{"type":"response.error","response":{"id":"first","status":"failed","usage":{"input_tokens":1000,"output_tokens":10,"total_tokens":1010},"error":{"code":"server_error","message":"sensitive upstream detail"}}}`, image: true, failed: true},
 			{name: "response-error-estimated-output", expression: `tier("output", c * 2000)`, terminal: `{"type":"response.error","response":{"id":"first","status":"failed","usage":null}}`, delta: true, failed: true},
 			{name: "done-with-failed-status", expression: `tier("input", p * 2)`, terminal: `{"type":"response.done","response":{"id":"first","status":"failed","usage":{"input_tokens":1000,"output_tokens":10,"total_tokens":1010},"error":{"code":"server_error","message":"sensitive upstream detail"}}}`, failed: true},
@@ -1095,7 +1114,13 @@ func TestResponsesStreamOutcomesPreserveAccounting(t *testing.T) {
 					require.NoError(t, err)
 					require.NoError(t, response.Body.Close())
 					assert.Equal(t, http.StatusOK, response.StatusCode)
-					assert.Contains(t, string(body), terminal)
+					if tc.failed {
+						assert.Contains(t, string(body), "upstream_service_unavailable")
+						assert.NotContains(t, string(body), "sensitive upstream detail")
+						assert.NotContains(t, string(body), "private-frame-field")
+					} else {
+						assert.Contains(t, string(body), terminal)
+					}
 				} else {
 					require.NoError(t, fixture.client.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.create","stream_id":"planner","model":"ws-billing","input":"hi","max_output_tokens":1}`)))
 					for _, expected := range events {
@@ -1104,12 +1129,17 @@ func TestResponsesStreamOutcomesPreserveAccounting(t *testing.T) {
 						require.NoError(t, err)
 						if tc.failed && expected == terminal {
 							assertResponsesWSPolicyError(t, actualEvent, expected)
+							assert.NotContains(t, string(actual), "private-frame-field")
 							continue
 						}
 						assert.JSONEq(t, expected, string(actual), "non-error upstream frames must be delivered once and unchanged")
 					}
 				}
 				quotas := []int{1000}
+				if tc.image {
+					// The upstream completed and delivered the image before the error.
+					quotas[0] += common.QuotaFromFloat(common.QuotaPerUnit / 1000)
+				}
 				if tc.failed {
 					// The first terminal must complete settlement and middleware before
 					// admitting this immediately following request.
@@ -1142,7 +1172,7 @@ func TestResponsesStreamOutcomesPreserveAccounting(t *testing.T) {
 					}
 				}
 				assert.NotContains(t, logs[0].Other, "sensitive upstream detail")
-				if transport == "websocket" {
+				{
 					var channelErrors []model.ChannelErrorRecord
 					require.NoError(t, model.DB.Where("channel_id = ?", fixture.channel.Id).Find(&channelErrors).Error)
 					if tc.failed {
@@ -1409,6 +1439,12 @@ func TestResponsesWebSocketCloseCodes(t *testing.T) {
 			close(clientRead)
 			if tc.end != nil {
 				tc.end(t, fixture)
+			}
+			if tc.code == websocket.CloseInternalServerErr {
+				// The channel display policy sends one safe error before the transport closes.
+				event := readResponsesWSTestEvent(t, fixture.client)
+				assert.Equal(t, "error", event["type"])
+				assert.EqualValues(t, http.StatusServiceUnavailable, event["status"])
 			}
 			require.NoError(t, fixture.client.SetReadDeadline(time.Now().Add(5*time.Second)))
 			_, _, err := fixture.client.ReadMessage()

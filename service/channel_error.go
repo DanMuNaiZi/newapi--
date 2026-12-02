@@ -38,6 +38,19 @@ func SanitizeTaskFailureReason(task *model.Task) string {
 	if task == nil {
 		return ""
 	}
+	return projectTaskFailureReason(task, task.FailReason)
+}
+
+func projectTaskFailureReason(task *model.Task, reason string) string {
+	// A driver may use a serialized provider response as the reason. Never
+	// expose its arbitrary members as free-form error text.
+	reason = strings.TrimSpace(reason)
+	if strings.HasPrefix(reason, "{") || strings.HasPrefix(reason, "[") {
+		var payload common.RawMessage
+		if common.UnmarshalJsonStr(reason, &payload) == nil {
+			return "Upstream task failed"
+		}
+	}
 	requestedModel := task.Properties.OriginModelName
 	if requestedModel == "" {
 		requestedModel = "requested model"
@@ -49,8 +62,8 @@ func SanitizeTaskFailureReason(task *model.Task) string {
 			IsModelMapped:     task.Properties.UpstreamModelName != "" && task.Properties.UpstreamModelName != requestedModel,
 		},
 	}
-	message := relaycommon.ClientVisibleErrorMessage(info, task.FailReason)
-	return SanitizeUpstreamErrorMessage(message, task.PrivateData.Key)
+	message := relaycommon.ClientVisibleErrorMessage(info, reason)
+	return SanitizeUpstreamErrorMessage(message, task.PrivateData.Key, task.PrivateData.UpstreamTaskID)
 }
 
 // SanitizeClientUpstreamError returns an independent error suitable for a

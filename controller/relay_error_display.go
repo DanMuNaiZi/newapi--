@@ -37,6 +37,7 @@ func shouldProcessRelayChannelError(err *types.NewAPIError) bool {
 
 	switch err.GetErrorCode() {
 	case types.ErrorCodeInvalidRequest,
+		types.ErrorCodeRequestRejected, types.ErrorCodeRequestPluginFailed, types.ErrorCodeResponseRejected,
 		types.ErrorCodeSensitiveWordsDetected,
 		types.ErrorCodeViolationFeeGrokCSAM,
 		types.ErrorCodeCountTokenFailed,
@@ -139,7 +140,7 @@ func processRelayChannelError(c *gin.Context, channelError types.ChannelError, e
 			secrets = append(secrets, relayInfo.ApiKey)
 		}
 	}
-	sampleMessage := relaycommon.ClientVisibleErrorMessage(relayInfo, err.MaskSensitiveError())
+	sampleMessage := relaycommon.ClientVisibleErrorMessage(relayInfo, err.MaskSensitiveError(common.UpstreamAddresses(c)...))
 	sampleMessage = service.SanitizeUpstreamErrorMessage(sampleMessage, secrets...)
 	errorType, errorCode := service.ChannelErrorAuditLabels(relayInfo, err, secrets...)
 	record, recordErr := model.UpsertChannelErrorRecord(model.ChannelErrorRecordInput{

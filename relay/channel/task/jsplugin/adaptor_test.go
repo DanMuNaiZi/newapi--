@@ -1169,8 +1169,29 @@ func TestTaskAdaptorPreservesSoraVideoResponseFields(t *testing.T) {
 					"error":{"code":"provider_error","message":"provider rejected request","detail":{"retryable":false}}
 				}`),
 			}
+			if tc.status == model.TaskStatusFailure {
+				task.Properties.UpstreamModelName = "private-model-revision"
+				task.PrivateData.Key = "private-channel-key"
+				task.FailReason = "private-model-revision failed for private-channel-key"
+				var raw map[string]any
+				require.NoError(t, common.Unmarshal(task.Data, &raw))
+				raw["body"] = map[string]any{"secret": "private-body"}
+				raw["metadata"].(map[string]any)["headers"] = map[string]any{"auth": "private-header"}
+				raw["provider_payload"].(map[string]any)["items"].([]any)[0].(map[string]any)["raw"] = "private-item"
+				raw["error"].(map[string]any)["detail"].(map[string]any)["trace"] = "private-trace"
+				raw["reference_images"] = append(raw["reference_images"].([]any), "https://cdn.example/image?api_key=private-channel-key", "https://a:private-userinfo@cdn.example/private.png", "https://cdn.example/private%2Dmodel%2Drevision.png")
+				task.Data, err = common.Marshal(raw)
+				require.NoError(t, err)
+			}
 			rendered, err := adaptor.ConvertToOpenAIVideo(task)
 			require.NoError(t, err)
+
+			if tc.status == model.TaskStatusFailure {
+				for _, private := range []string{"private-", "private%2D", "upstream-task-id"} {
+					assert.NotContains(t, string(rendered), private)
+				}
+				assert.Contains(t, string(task.Data), "private-trace", "projection must not mutate the stored response")
+			}
 
 			var fields map[string]any
 			require.NoError(t, common.Unmarshal(rendered, &fields))

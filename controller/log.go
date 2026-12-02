@@ -92,9 +92,6 @@ func GetUserLogs(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	if !authz.Can(c.GetInt("id"), c.GetInt("role"), authz.UsageLogActualModelView) {
-		model.HideActualModelNames(logs)
-	}
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(logs)
 	common.ApiSuccess(c, pageInfo)
@@ -204,7 +201,6 @@ func GetLogByKey(c *gin.Context) {
 		})
 		return
 	}
-	model.HideActualModelNames(logs)
 	c.JSON(200, gin.H{
 		"success": true,
 		"message": "",

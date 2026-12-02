@@ -8,6 +8,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/relayconvert"
+	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/tokenkit"
 )
 
@@ -169,4 +170,90 @@ func ApplyResponsesUsage(dst *dto.Usage, src *dto.Usage) {
 	if outputDetails != (dto.OutputTokenDetails{}) {
 		dst.OutputTokensDetails = &outputDetails
 	}
+}
+
+// ResponsesStreamFailure identifies provider failures from their original protocol event.
+func ResponsesStreamFailure(event *dto.ResponsesStreamResponse) *types.OpenAIError {
+	if event == nil {
+		return nil
+	}
+	explicitFailure := event.Type == "error" || event.Type == "response.failed" || event.Type == "response.error"
+	switch event.Type {
+	case "error", "response.failed", "response.error", "response.incomplete", "response.completed", "response.done":
+	default:
+		return nil
+	}
+	if event.Response != nil {
+		if upstreamError := event.Response.GetOpenAIError(); upstreamError != nil {
+			return upstreamError
+		}
+		var status string
+		_ = common.Unmarshal(event.Response.Status, &status)
+		explicitFailure = explicitFailure || status == "failed"
+	}
+	if !explicitFailure {
+		return nil
+	}
+	message, code := event.Message, event.Code
+	if message == "" {
+		message = "upstream response failed"
+	}
+	if code == "" {
+		code = "server_error"
+	}
+	return &types.OpenAIError{Type: "server_error", Code: code, Message: message}
+}
+
+// ProjectResponsesFailureEvent emits only the public error and protocol identity,
+// lifecycle and usage fields. Never copy vendor diagnostic envelopes to a client.
+func ProjectResponsesFailureEvent(payload []byte, upstreamModel, clientModel string, clientError types.OpenAIError) ([]byte, error) {
+	var envelope map[string]common.RawMessage
+	if err := common.Unmarshal(payload, &envelope); err != nil {
+		return nil, err
+	}
+	projected := make(map[string]common.RawMessage)
+	for _, k := range []string{"type", "event_id", "stream_id", "response_id", "sequence_number"} {
+		if val, ok := envelope[k]; ok {
+			projected[k] = val
+		}
+	}
+	if common.JsonRawMessageToString(envelope["type"]) == "error" {
+		for k, v := range map[string]any{"code": clientError.Code, "message": clientError.Message, "param": clientError.Param} {
+			data, err := common.Marshal(v)
+			if err != nil {
+				return nil, err
+			}
+			projected[k] = data
+		}
+		return common.Marshal(projected)
+	}
+	var upstream map[string]common.RawMessage
+	if len(envelope["response"]) != 0 {
+		if err := common.Unmarshal(envelope["response"], &upstream); err != nil {
+			return nil, err
+		}
+	}
+	response := make(map[string]common.RawMessage)
+	for _, k := range []string{"id", "object", "created_at", "completed_at", "status", "usage"} {
+		if val, ok := upstream[k]; ok {
+			response[k] = val
+		}
+	}
+	if upstreamModel != "" && clientModel != "" {
+		data, err := common.Marshal(clientModel)
+		if err != nil {
+			return nil, err
+		}
+		response["model"] = data
+	}
+	data, err := common.Marshal(clientError)
+	if err != nil {
+		return nil, err
+	}
+	response["error"] = data
+	projected["response"], err = common.Marshal(response)
+	if err != nil {
+		return nil, err
+	}
+	return common.Marshal(projected)
 }

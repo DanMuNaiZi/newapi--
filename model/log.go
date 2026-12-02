@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"time"
@@ -115,13 +116,9 @@ func assignDisplayLogIds(logs []*Log, startIdx int) {
 }
 
 func formatUserLogs(logs []*Log, startIdx int) {
-	populateActualModelNames(logs)
+	HideActualModelNames(logs)
 	for i := range logs {
 		logs[i].ChannelName = ""
-		if logs[i].ActualModelName != "" {
-			logs[i].Content = strings.ReplaceAll(logs[i].Content, logs[i].ActualModelName, logs[i].ModelName)
-		}
-		logs[i].ActualModelName = ""
 		logs[i].ResourceQuota = nil
 		logs[i].Other = formatLogOtherJSON(logs[i].Other, logOtherVisibilityUser)
 	}
@@ -133,30 +130,28 @@ func populateActualModelNames(logs []*Log) {
 		if log == nil {
 			continue
 		}
-		previousActualModel := log.ActualModelName
-		log.ActualModelName = ""
-		values, err := common.StrToMap(log.Other)
-		if err != nil || values == nil {
+		var identity struct {
+			Requested string `json:"request_model_name"`
+			Upstream  string `json:"upstream_model_name"`
+			Admin     struct {
+				Upstream string `json:"upstream_model_name"`
+			} `json:"admin_info"`
+			Root struct {
+				Upstream string `json:"upstream_model_name"`
+			} `json:"root_info"`
+		}
+		if log.Other == "" || common.UnmarshalJsonStr(log.Other, &identity) != nil {
 			continue
 		}
-		storedModelName := log.ModelName
-		if requestModel, ok := values["request_model_name"].(string); ok && requestModel != "" {
-			log.ModelName = requestModel
+		stored := log.ModelName
+		if identity.Requested != "" {
+			log.ModelName = identity.Requested
 		}
-		upstreamModel, _ := values["upstream_model_name"].(string)
-		if adminInfo, ok := values[logOtherAdminInfoKey].(map[string]any); ok {
-			if scopedModel, ok := adminInfo["upstream_model_name"].(string); ok && scopedModel != "" {
-				upstreamModel = scopedModel
-			}
-		}
-		if upstreamModel == "" && storedModelName != log.ModelName {
-			upstreamModel = storedModelName
-		}
-		if upstreamModel == "" {
-			upstreamModel = previousActualModel
-		}
-		if upstreamModel != "" && upstreamModel != log.ModelName {
-			log.ActualModelName = upstreamModel
+		actual := cmp.Or(identity.Admin.Upstream, identity.Upstream, identity.Root.Upstream, log.ActualModelName, stored)
+		if actual != log.ModelName {
+			log.ActualModelName = actual
+		} else {
+			log.ActualModelName = ""
 		}
 	}
 }
@@ -169,31 +164,90 @@ func HideActualModelNames(logs []*Log) {
 		if log == nil {
 			continue
 		}
-		if log.ActualModelName != "" {
-			log.Content = strings.ReplaceAll(log.Content, log.ActualModelName, log.ModelName)
-		}
+		actual := log.ActualModelName
 		log.ActualModelName = ""
-		values, err := common.StrToMap(log.Other)
-		if err != nil || values == nil {
+		if actual != "" {
+			log.Content = strings.ReplaceAll(log.Content, actual, log.ModelName)
+		}
+		if log.Other == "" {
 			continue
 		}
-		for _, scope := range []string{logOtherAdminInfoKey, logOtherRootInfoKey} {
-			info, _ := values[scope].(map[string]any)
-			if info == nil {
-				continue
-			}
-			delete(info, "upstream_model_name")
-			delete(info, "is_model_mapped")
-			delete(info, "response_model")
+		projected, changed, err := projectLogModelFields(common.RawMessage(log.Other), actual, log.ModelName, true)
+		if err != nil {
+			log.Other = "{}"
+		} else if changed {
+			log.Other = string(projected)
 		}
-		// Older error logs stored mapping metadata at the top level. Remove the
-		// legacy fields as well so a restricted viewer cannot recover the
-		// upstream model from a pre-scoped record.
-		for _, key := range []string{"upstream_model_name", "is_model_mapped", "response_model"} {
-			delete(values, key)
-		}
-		log.Other = common.MapToJsonStr(values)
 	}
+}
+
+// Project nested plugin reports and localized content before their role scopes
+// are removed. Retaining raw numeric leaves preserves exact ledger identifiers.
+func projectLogModelFields(raw common.RawMessage, actual, requested string, top bool) (common.RawMessage, bool, error) {
+	switch common.GetJsonType(raw) {
+	case "object":
+		var fields map[string]common.RawMessage
+		if err := common.Unmarshal(raw, &fields); err != nil {
+			return nil, false, err
+		}
+		changed := false
+		for key, value := range fields {
+			switch key {
+			case "upstream_model_name", "actual_model_name", "is_model_mapped":
+				delete(fields, key)
+				changed = true
+				continue
+			case "response_model":
+				if !top || actual != "" || !isPublicResponseModel(value) {
+					delete(fields, key)
+					changed = true
+					continue
+				}
+			}
+			value, edited, err := projectLogModelFields(value, actual, requested, false)
+			if err != nil {
+				return nil, false, err
+			}
+			if edited {
+				fields[key], changed = value, true
+			}
+		}
+		if changed {
+			data, err := common.Marshal(fields)
+			return data, true, err
+		}
+	case "array":
+		var items []common.RawMessage
+		if err := common.Unmarshal(raw, &items); err != nil {
+			return nil, false, err
+		}
+		changed := false
+		for i, item := range items {
+			value, edited, err := projectLogModelFields(item, actual, requested, false)
+			if err != nil {
+				return nil, false, err
+			}
+			if edited {
+				items[i], changed = value, true
+			}
+		}
+		if changed {
+			data, err := common.Marshal(items)
+			return data, true, err
+		}
+	case "string":
+		if actual != "" {
+			var value string
+			if err := common.Unmarshal(raw, &value); err != nil {
+				return nil, false, err
+			}
+			if strings.Contains(value, actual) {
+				data, err := common.Marshal(strings.ReplaceAll(value, actual, requested))
+				return data, true, err
+			}
+		}
+	}
+	return raw, false, nil
 }
 
 // FormatAdminLogs removes root-only diagnostics while retaining operational

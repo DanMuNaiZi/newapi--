@@ -581,7 +581,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 					return failure
 				}
 				if !accepted && (event.Type == "response.failed" || event.Type == "response.error") {
-					upstreamError := responsesWSResponseFailure(&event.ResponsesStreamResponse)
+					upstreamError := service.ResponsesStreamFailure(&event.ResponsesStreamResponse)
 					failure := types.WithOpenAIError(*upstreamError, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 					service.ResetStatusCode(failure, c.GetString("status_code_mapping"))
 					state.clientError = s.clientErrorForChannelFailure(c, s.lockedChannel, info, failure)
@@ -604,7 +604,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			}
 			switch event.Type {
 			case "response.completed", "response.done", "response.incomplete", "response.failed", "response.error", "response.cancelled", "response.canceled":
-				if upstreamError := responsesWSResponseFailure(&event.ResponsesStreamResponse); upstreamError != nil {
+				if upstreamError := service.ResponsesStreamFailure(&event.ResponsesStreamResponse); upstreamError != nil {
 					upstreamModel := ""
 					if event.Response != nil {
 						upstreamModel = event.Response.Model
@@ -613,7 +613,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 					service.ResetStatusCode(failure, c.GetString("status_code_mapping"))
 					clientErr := s.clientErrorForChannelFailure(c, s.lockedChannel, info, failure)
 					clientErr.SetMessage(common.MessageWithRequestId(clientErr.Error(), c.GetString(common.RequestIdKey)))
-					if payload, err := buildResponsesWSTerminalErrorPayload(incoming.body, upstreamModel, info.ClientModelName(), clientErr.ToOpenAIError(common.UpstreamAddresses(c)...)); err == nil {
+					if payload, err := service.ProjectResponsesFailureEvent(incoming.body, upstreamModel, info.ClientModelName(), clientErr.ToOpenAIError(common.UpstreamAddresses(c)...)); err == nil {
 						state.terminal = terminalOf(responsesWSMessage{kind: incoming.kind, body: payload})
 					} else {
 						state.closeCode = websocket.CloseInternalServerErr
@@ -715,39 +715,6 @@ func (s *responsesWSSession) transportFailure(c *gin.Context, state *responsesWS
 		state.terminal = &responsesWSMessage{kind: websocket.TextMessage, body: payload}
 	}
 	return failure
-}
-
-func buildResponsesWSTerminalErrorPayload(payload []byte, upstreamModel string, clientModel string, clientError types.OpenAIError) ([]byte, error) {
-	var envelope map[string]common.RawMessage
-	if err := common.Unmarshal(payload, &envelope); err != nil {
-		return nil, err
-	}
-	var response map[string]common.RawMessage
-	if len(envelope["response"]) != 0 {
-		if err := common.Unmarshal(envelope["response"], &response); err != nil {
-			return nil, err
-		}
-	}
-	if response == nil {
-		response = make(map[string]common.RawMessage)
-	}
-	errorBody, err := common.Marshal(clientError)
-	if err != nil {
-		return nil, err
-	}
-	response["error"] = errorBody
-	if upstreamModel != "" && clientModel != "" && upstreamModel != clientModel {
-		modelValue, err := common.Marshal(clientModel)
-		if err != nil {
-			return nil, err
-		}
-		response["model"] = modelValue
-	}
-	envelope["response"], err = common.Marshal(response)
-	if err != nil {
-		return nil, err
-	}
-	return common.Marshal(envelope)
 }
 
 // A single generation is active, but a cancel can fail independently. Correlate
@@ -943,7 +910,7 @@ func (s *responsesWSSession) startTargetReader(target *websocket.Conn, info *rel
 						return
 					}
 					if idleErr := s.forwardUnattributedUpstreamMessage(incoming, idleInfo, lastResponseID); idleErr != nil {
-						s.shutdown(websocket.CloseInternalServerErr, "")
+						s.shutdown(websocket.CloseInternalServerErr, "upstream connection closed")
 						return
 					}
 					break

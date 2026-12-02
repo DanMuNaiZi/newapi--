@@ -1378,6 +1378,15 @@ func TestCalculateTextToolCallSurchargeGeneralizedBuiltInTools(t *testing.T) {
 	assert.Equal(t, dto.BuildInToolWebSearchPreview, summary.ToolSurchargeItems[1].Name)
 	assert.Equal(t, 2, summary.ToolSurchargeItems[1].Count)
 	assert.Equal(t, 10.0, summary.ToolSurchargeItems[1].Price)
+
+	// Tool-only calls in the public pool still consume resources at the posted price.
+	relayInfo.ChannelMeta = &relaycommon.ChannelMeta{}
+	relayInfo.UsingGroup = "public_pool"
+	relayInfo.PriceData.GroupRatioInfo.GroupRatio = 0
+	free := calculateTextQuotaSummary(ctx, relayInfo, &dto.Usage{})
+	assert.Zero(t, free.Quota)
+	assert.Equal(t, common.QuotaFromDecimal(expected), free.ResourceQuota)
+
 }
 
 func TestCalculateTextToolCallSurchargeKeepsSearchPreviewFallbackWithCustomFunctions(t *testing.T) {

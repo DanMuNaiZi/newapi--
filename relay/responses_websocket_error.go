@@ -46,7 +46,7 @@ func (s *responsesWSSession) clientErrorForChannelFailure(c *gin.Context, channe
 		multiKeyIndex = info.ChannelMultiKeyIndex
 		secrets = append(secrets, info.ApiKey)
 	}
-	sample := relaycommon.ClientVisibleErrorMessage(info, upstreamErr.MaskSensitiveError())
+	sample := relaycommon.ClientVisibleErrorMessage(info, upstreamErr.MaskSensitiveError(common.UpstreamAddresses(c)...))
 	sample = service.SanitizeUpstreamErrorMessage(sample, secrets...)
 	errorType, errorCode := service.ChannelErrorAuditLabels(info, upstreamErr, secrets...)
 	var record *appmodel.ChannelErrorRecord
@@ -116,37 +116,6 @@ func responsesWSClientError(info *relaycommon.RelayInfo, upstreamErr *types.NewA
 
 // A Responses failure can be an explicit error terminal or a terminal whose
 // response status is failed. A regular incomplete result carries no error.
-func responsesWSResponseFailure(event *dto.ResponsesStreamResponse) *types.OpenAIError {
-	if event == nil {
-		return nil
-	}
-	explicitFailure := event.Type == "response.failed" || event.Type == "response.error"
-	switch event.Type {
-	case "response.failed", "response.error", "response.incomplete", "response.completed", "response.done":
-	default:
-		return nil
-	}
-	if event.Response != nil {
-		if upstreamError := event.Response.GetOpenAIError(); upstreamError != nil {
-			return upstreamError
-		}
-		var status string
-		_ = common.Unmarshal(event.Response.Status, &status)
-		explicitFailure = explicitFailure || status == "failed"
-	}
-	if !explicitFailure {
-		return nil
-	}
-	message, code := event.Message, event.Code
-	if message == "" {
-		message = "upstream response failed"
-	}
-	if code == "" {
-		code = "server_error"
-	}
-	return &types.OpenAIError{Type: "server_error", Code: code, Message: message}
-}
-
 // Idle or unrelated frames have no owning billing request. They still belong
 // to the selected channel and must pass its display policy.
 func (s *responsesWSSession) forwardUnattributedUpstreamMessage(incoming responsesWSMessage, info *relaycommon.RelayInfo, lastResponseID string) error {
@@ -178,7 +147,7 @@ func (s *responsesWSSession) forwardUnattributedUpstreamMessage(incoming respons
 			status = http.StatusBadRequest
 		}
 		failure = types.WithOpenAIError(*rejection.Error, status, types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
-	} else if upstreamError := responsesWSResponseFailure(&event); upstreamError != nil {
+	} else if upstreamError := service.ResponsesStreamFailure(&event); upstreamError != nil {
 		if event.Response != nil {
 			if event.Response.ID != "" && event.Response.ID == lastResponseID {
 				return nil
@@ -215,7 +184,7 @@ func (s *responsesWSSession) forwardUnattributedUpstreamMessage(incoming respons
 		rejection.Status, rejection.Error = clientErr.StatusCode, &wireError
 		payload, err = common.Marshal(rejection)
 	case "response.failed", "response.error", "response.incomplete", "response.completed", "response.done":
-		payload, err = buildResponsesWSTerminalErrorPayload(incoming.body, upstreamModel, info.ClientModelName(), clientErr.ToOpenAIError())
+		payload, err = service.ProjectResponsesFailureEvent(incoming.body, upstreamModel, info.ClientModelName(), clientErr.ToOpenAIError())
 	default:
 		payload, err = buildResponsesWSErrorPayload("", "", clientErr)
 	}

@@ -215,6 +215,8 @@ type RelayInfo struct {
 	// value suppresses the protocol items counted under that key, so a vendor
 	// count can supersede web_search_call items billed under a different key.
 	VendorToolUsage func(raw []byte) map[string]int
+	// ProjectStreamFailure applies this channel attempt's client display rules after usage observation.
+	ProjectStreamFailure func(*types.NewAPIError) *types.NewAPIError
 	// WebSearchBillingKey overrides the tool-price key of hosted web search:
 	// usage.server_tool_use.web_search_requests and web_search_tool_result
 	// blocks in the Claude handler, and web_search_call items counted by

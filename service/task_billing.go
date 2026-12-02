@@ -296,7 +296,7 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 	// 4. 记录日志
 	other := taskBillingOther(task)
 	other.SetPublic("task_id", task.TaskID)
-	other.SetPublic("reason", reason)
+	other.SetPublic("reason", projectTaskFailureReason(task, reason))
 	model.RecordTaskBillingLog(model.RecordTaskBillingLogParams{
 		UserId:        task.UserId,
 		LogType:       model.LogTypeRefund,

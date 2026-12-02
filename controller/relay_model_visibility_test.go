@@ -3,6 +3,7 @@ package controller
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,9 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/authz"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -124,4 +128,87 @@ func TestGetAllLogsHidesMappedUpstreamModelWithoutActualModelPermission(t *testi
 	assert.Contains(t, rootLogs, "gpt-5.6-sol")
 	assert.Contains(t, rootLogs, "gpt-5.6-terra")
 	assert.Contains(t, rootLogs, "actual_model_name")
+}
+
+// Exercise the actual handlers, including the NDJSON path which reads each row independently.
+func TestMappedModelInStructuredLogResponses(t *testing.T) {
+	setupTaskPluginBindChannelTest(t)
+	db := model.DB
+	logSetting := operation_setting.GetLogSetting()
+	enabled := logSetting.UserExportEnabled
+	t.Cleanup(func() { logSetting.UserExportEnabled = enabled })
+	logSetting.UserExportEnabled = true
+	const public = "client-alias"
+	const private = "provider-model-revision"
+	user := &model.User{Username: "structured-logs", AffCode: "structured-logs", Role: common.RoleCommonUser, Status: common.UserStatusEnabled}
+	require.NoError(t, db.Create(user).Error)
+	delegated := &model.User{Username: "model-viewer", AffCode: "model-viewer", Role: common.RoleAuthorizedAdmin, Status: common.UserStatusEnabled}
+	require.NoError(t, db.Create(delegated).Error)
+	require.NoError(t, db.Create(&model.Log{UserId: user.Id, TokenId: 43, ModelName: public, Type: model.LogTypeConsume, Content: "Model " + private, CreatedAt: common.GetTimestamp(), Other: `{"request_model_name":"client-alias","public_id":9007199254740993,"admin_info":{"upstream_model_name":"provider-model-revision","request_plugins":[{"detail":"model provider-model-revision"}]},"content_parts":[{"key":"Model {{model}}","params":{"model":"provider-model-revision"}}]}`}).Error)
+	for _, tc := range []struct {
+		name    string
+		handler gin.HandlerFunc
+		role    int
+		allowed bool
+	}{
+		{"manager", GetAllLogs, common.RoleAuthorizedAdmin, false},
+		{"owner", GetUserLogs, common.RoleCommonUser, false},
+		{"token", GetLogByKey, common.RoleCommonUser, false},
+		{"manager export", ExportAllLogs, common.RoleAuthorizedAdmin, false},
+		{"owner export", ExportUserLogs, common.RoleCommonUser, false},
+		{"root", GetAllLogs, common.RoleRootUser, true},
+		{"root export", ExportAllLogs, common.RoleRootUser, true},
+		{"delegated grant", GetAllLogs, common.RoleAuthorizedAdmin, true},
+		{"delegated grant export", ExportAllLogs, common.RoleAuthorizedAdmin, true},
+		{"delegated revoke", GetAllLogs, common.RoleAuthorizedAdmin, false},
+		{"delegated revoke export", ExportAllLogs, common.RoleAuthorizedAdmin, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodGet, "/api/log/", nil)
+			c.Set("id", user.Id)
+			if strings.HasPrefix(tc.name, "delegated") {
+				require.NoError(t, authz.SetUserPermissionsForRole(delegated.Id, tc.role, authz.PermissionsMap{authz.ResourceUsageLog: {authz.ActionActualModelView: tc.allowed}}))
+				c.Set("id", delegated.Id)
+			}
+			c.Set("role", tc.role)
+			c.Set("token_id", 43)
+			tc.handler(c)
+			body := w.Body.String()
+			require.Equal(t, http.StatusOK, w.Code)
+			require.Contains(t, body, public)
+			assert.Contains(t, body, "9007199254740993")
+			if tc.allowed {
+				assert.Contains(t, body, private)
+			} else {
+				assert.NotContains(t, body, private)
+			}
+		})
+	}
+}
+
+func TestFailedTaskPresenterOnlyReceivesPublicFailure(t *testing.T) {
+	task := &model.Task{TaskID: "public-id", Status: model.TaskStatusFailure, Properties: model.Properties{OriginModelName: "client-alias", UpstreamModelName: "provider-model-revision"}, PrivateData: model.TaskPrivateData{Key: "private-channel-credential"}, FailReason: "provider-model-revision failed private-channel-credential", Data: []byte(`{"model":"provider-model-revision","headers":{"private":"private-envelope"},"url":"https://cdn.example/video.mp4?download=1","error":{"code":"safe_validation","message":"provider-model-revision failed private-channel-credential, body: private-envelope","detail":{"retryable":false,"raw":"private-envelope"}}}`)}
+	view, err := service.BuildTaskPluginView(task)
+	require.NoError(t, err)
+	assert.Contains(t, view.FailReason, "client-alias")
+	projected, ok := view.Data.(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "https://cdn.example/video.mp4?download=1", projected["url"])
+	failure, ok := projected["error"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "safe_validation", failure["code"])
+	assert.Contains(t, failure["message"], "client-alias")
+	assert.Equal(t, map[string]bool{"retryable": false}, failure["detail"])
+	encoded, err := common.Marshal(view)
+	require.NoError(t, err)
+	for _, v := range []string{"provider-model-revision", "private-channel-credential", "private-envelope"} {
+		assert.NotContains(t, string(encoded), v)
+	}
+	assert.Contains(t, string(task.Data), "private-envelope")
+	task.FailReason = `{"error":{"detail":{"trace":"private-raw-envelope"}}}`
+	view, err = service.BuildTaskPluginView(task)
+	require.NoError(t, err)
+	assert.Equal(t, "Upstream task failed", view.FailReason)
 }

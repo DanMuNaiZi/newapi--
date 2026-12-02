@@ -89,6 +89,23 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			data = string(rewriteSGLangResponsesCreatedAt(info, []byte(data), "response.created_at", streamResponse.Response.CreatedAt))
 		}
 		accumulator.Observe(&streamResponse, common.StringToByteSlice(data))
+		if failure := service.ResponsesStreamFailure(&streamResponse); failure != nil && info.ProjectStreamFailure != nil {
+			status := http.StatusBadGateway
+			if streamResponse.Type == "error" {
+				status = http.StatusBadRequest
+			}
+			clientErr := info.ProjectStreamFailure(types.WithOpenAIError(*failure, status, types.ErrOptionWithSkipRetry()))
+			var returnedModel string
+			if streamResponse.Response != nil {
+				returnedModel = streamResponse.Response.Model
+			}
+			wire, err := service.ProjectResponsesFailureEvent([]byte(data), returnedModel, info.ClientModelName(), clientErr.ToOpenAIError(common.UpstreamAddresses(c)...))
+			if err != nil {
+				sr.Stop(err)
+				return
+			}
+			data = string(wire)
+		}
 		if err := helper.ResponseChunkData(c, streamResponse, data); err != nil {
 			sr.Stop(err)
 			return
