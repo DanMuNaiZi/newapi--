@@ -24,9 +24,13 @@ import { toast } from 'sonner'
 
 import { Dialog } from '@/components/dialog'
 import { Button } from '@/components/ui/button'
+import { useManagedAdminUser } from '@/hooks/use-managed-admin-user'
 import { useStatus } from '@/hooks/use-status'
+import { hasPermission } from '@/lib/admin-permissions'
 import dayjs from '@/lib/dayjs'
 import { handleServerError } from '@/lib/handle-server-error'
+import { ROLE } from '@/lib/roles'
+import { useUserPreviewStore } from '@/stores/user-preview-store'
 
 import { exportLogs } from '../../api'
 import {
@@ -51,14 +55,20 @@ const DEFAULT_MAX_RANGE_DAYS = 365
 export function ExportLogsDialog() {
   const { t } = useTranslation()
   const searchParams = route.useSearch()
-  const { canManageScope, isAdminView } = useLogsViewScope()
+  const { isAdminView } = useLogsViewScope()
+  const operator = useManagedAdminUser()
+  const preview = useUserPreviewStore((state) => Boolean(state.token))
   const { status } = useStatus()
   const [open, setOpen] = useState(false)
   const [range, setRange] = useState<{ start?: Date; end?: Date }>({})
   const [exportedCount, setExportedCount] = useState<number | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
-  if (!canManageScope && status?.log_export_enabled === false) return null
+  const exportAllowed = isAdminView
+    ? hasPermission(operator, 'usage_log', 'export')
+    : (operator?.role ?? ROLE.GUEST) >= ROLE.ADMIN ||
+      status?.log_export_enabled !== false
+  if (preview || !exportAllowed) return null
 
   const maxDays = status?.log_max_range_days || DEFAULT_MAX_RANGE_DAYS
   const startMs = range.start?.getTime()

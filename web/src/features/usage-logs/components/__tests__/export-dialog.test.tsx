@@ -66,13 +66,26 @@ afterEach(() => {
 
 function renderExport(options: {
   role: number
+  allowGlobalExport?: boolean
   status?: Record<string, unknown>
   search: Record<string, string | number>
 }) {
   useAuthStore.setState((state) => ({
     auth: {
       ...state.auth,
-      user: { id: 7, username: 'alice', role: options.role },
+      user: {
+        id: 7,
+        username: 'alice',
+        role: options.role,
+        permissions: {
+          admin_permissions: {
+            usage_log: {
+              read: options.role === ROLE.ADMIN,
+              export: options.allowGlobalExport ?? options.role === ROLE.ADMIN,
+            },
+          },
+        },
+      },
       accessToken: 'test-token',
       accessExpiresAt: Math.floor(Date.now() / 1000) + 3600,
     },
@@ -143,6 +156,16 @@ it('keeps Export for administrators when user export is off', async () => {
   })
 
   expect(await screen.findByRole('button', { name: 'Export' })).toBeVisible()
+})
+
+it('keeps the global export action out of a read-only administrator view', async () => {
+  renderExport({
+    role: ROLE.ADMIN,
+    allowGlobalExport: false,
+    search: recentRange(),
+  })
+  await screen.findByRole('heading', { name: 'Common Logs' })
+  expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
 })
 
 it('blocks a range longer than the configured limit before any request', async () => {

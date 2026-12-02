@@ -18,13 +18,71 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import assert from 'node:assert/strict'
 
-import { describe, test } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, test } from 'vitest'
 
 import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
+import { useUserPreviewStore } from '@/stores/user-preview-store'
 
 import { resolveLogsViewAccess } from '../components/usage-logs-provider'
+import { useUsageLogAccess } from '../hooks/use-usage-log-access'
+
+afterEach(() => {
+  useUserPreviewStore.getState().clear()
+  useAuthStore.getState().auth.reset()
+})
 
 describe('usage log access tier', () => {
+  test('a regular administrator keeps log access when the model grant is revoked and loses global access when read is revoked', () => {
+    const operator = { id: 12, username: 'legacy-admin', role: ROLE.ADMIN }
+    const setGrants = (read: boolean, actual: boolean) => {
+      useAuthStore.getState().auth.setUser({
+        ...operator,
+        permissions: {
+          admin_permissions: { usage_log: { read, actual_model_view: actual } },
+        },
+      })
+    }
+    setGrants(true, true)
+    const { result } = renderHook(useUsageLogAccess)
+    expect(result.current).toEqual({
+      canViewGlobalLogs: true,
+      canViewActualModel: true,
+    })
+    act(() => setGrants(true, false))
+    expect(result.current).toEqual({
+      canViewGlobalLogs: true,
+      canViewActualModel: false,
+    })
+    act(() => setGrants(false, false))
+    expect(result.current).toEqual({
+      canViewGlobalLogs: false,
+      canViewActualModel: false,
+    })
+  })
+
+  test('preview reads the member log view even while the operator is Root', () => {
+    useAuthStore
+      .getState()
+      .auth.setUser({ id: 1, username: 'root', role: ROLE.SUPER_ADMIN })
+    const { result } = renderHook(useUsageLogAccess)
+    act(() =>
+      useUserPreviewStore
+        .getState()
+        .start('test-preview', 2_000_000_000, { id: 2, username: 'member' })
+    )
+    expect(result.current).toEqual({
+      canViewGlobalLogs: false,
+      canViewActualModel: false,
+    })
+    act(() => useUserPreviewStore.getState().clear())
+    expect(result.current).toEqual({
+      canViewGlobalLogs: true,
+      canViewActualModel: true,
+    })
+  })
+
   test('keeps users and elevated self views on the self tier', () => {
     assert.equal(resolveLogsViewAccess(ROLE.USER, 'all'), 'self')
     assert.equal(resolveLogsViewAccess(ROLE.ADMIN, 'self'), 'self')
