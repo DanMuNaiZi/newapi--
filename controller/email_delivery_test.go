@@ -143,10 +143,18 @@ func TestSMTPAndLegacyConfigurationNeverUseResend(t *testing.T) {
 	}
 }
 
+// Option handlers apply the local resource permissions after router authentication.
+func emailSettingsContext(response *httptest.ResponseRecorder) *gin.Context {
+	context, _ := gin.CreateTestContext(response)
+	context.Set("id", 1)
+	context.Set("role", common.RoleRootUser)
+	return context
+}
+
 func TestEmailOptionsNeverReturnResendCredentials(t *testing.T) {
 	configureEmailDelivery(t, map[string]string{"EmailProvider": "resend", "ResendApiKey": "private-email-credential", "ResendFrom": "sender@example.com"})
 	response := httptest.NewRecorder()
-	context, _ := gin.CreateTestContext(response)
+	context := emailSettingsContext(response)
 	context.Request = httptest.NewRequest(http.MethodGet, "/api/option/", nil)
 	GetOptions(context)
 	require.Equal(t, http.StatusOK, response.Code)
@@ -163,7 +171,7 @@ func TestEmailProviderOptionRejectsInvalidValues(t *testing.T) {
 			body, err := common.Marshal(OptionUpdateRequest{Key: "EmailProvider", Value: provider})
 			require.NoError(t, err)
 			response := httptest.NewRecorder()
-			context, _ := gin.CreateTestContext(response)
+			context := emailSettingsContext(response)
 			context.Request = httptest.NewRequest(http.MethodPut, "/api/option/", strings.NewReader(string(body)))
 			UpdateOption(context)
 			assert.Contains(t, response.Body.String(), `"success":false`)
@@ -184,7 +192,7 @@ func TestEmailProviderCannotActivateIncompleteResend(t *testing.T) {
 			settings["EmailProvider"] = "smtp"
 			configureEmailDelivery(t, settings)
 			response := httptest.NewRecorder()
-			context, _ := gin.CreateTestContext(response)
+			context := emailSettingsContext(response)
 			context.Request = httptest.NewRequest(http.MethodPut, "/api/option/", strings.NewReader(`{"key":"EmailProvider","value":"resend"}`))
 			require.NotPanics(t, func() { UpdateOption(context) }, "invalid activation must fail before accessing storage")
 			assert.Contains(t, response.Body.String(), `"success":false`)
@@ -223,7 +231,7 @@ func TestResendSettingsChangesKeepActiveDeliveryWorking(t *testing.T) {
 			body, err := common.Marshal(OptionUpdateRequest{Key: test.key, Value: test.value})
 			require.NoError(t, err)
 			response := httptest.NewRecorder()
-			context, _ := gin.CreateTestContext(response)
+			context := emailSettingsContext(response)
 			context.Request = httptest.NewRequest(http.MethodPut, "/api/option/", strings.NewReader(string(body)))
 			UpdateOption(context)
 			if test.saved {
@@ -240,14 +248,14 @@ func TestResendSettingsChangesKeepActiveDeliveryWorking(t *testing.T) {
 func TestEmailKeyStatusIsDerivedAndReadOnly(t *testing.T) {
 	configureEmailDelivery(t, map[string]string{"EmailProvider": "smtp", "ResendKeyConfigured": "true"})
 	response := httptest.NewRecorder()
-	context, _ := gin.CreateTestContext(response)
+	context := emailSettingsContext(response)
 	context.Request = httptest.NewRequest(http.MethodGet, "/api/option/", nil)
 	GetOptions(context)
 	assert.Contains(t, response.Body.String(), `"key":"ResendKeyConfigured","value":"false"`)
 	assert.NotContains(t, response.Body.String(), `"value":"true"`)
 
 	response = httptest.NewRecorder()
-	context, _ = gin.CreateTestContext(response)
+	context = emailSettingsContext(response)
 	context.Request = httptest.NewRequest(http.MethodPut, "/api/option/", strings.NewReader(`{"key":"ResendKeyConfigured","value":true}`))
 	UpdateOption(context)
 	assert.Contains(t, response.Body.String(), `"success":false`)
