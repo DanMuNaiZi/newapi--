@@ -55,15 +55,14 @@ func exportedRequestIds(lines []map[string]any) []any {
 func seedExportLogs(t *testing.T, mainDB *gorm.DB, logDB *gorm.DB, now int64) {
 	t.Helper()
 	require.NoError(t, mainDB.Create(&model.Channel{Id: 9, Name: "primary"}).Error)
+	resources, zeroResources := 10, 0
 	logs := []model.Log{
-		{UserId: 1, Username: "alice", CreatedAt: now - 3600, Type: model.LogTypeConsume, ModelName: "gpt-a", ChannelId: 9, Quota: 10, RequestId: "a-1", Other: `{"admin_info":{"use_channel":["9"]}}`},
+		{UserId: 1, Username: "alice", CreatedAt: now - 3600, Type: model.LogTypeConsume, ModelName: "gpt-a", ChannelId: 9, Quota: 10, ResourceQuota: &resources, RequestId: "a-1", Other: `{"admin_info":{"use_channel":["9"]}}`},
 		{UserId: 2, Username: "bob", CreatedAt: now - 1800, Type: model.LogTypeConsume, ModelName: "gpt-b", ChannelId: 9, Quota: 20, RequestId: "b-1"},
-		{UserId: 1, Username: "alice", CreatedAt: now - 60, Type: model.LogTypeError, ModelName: "gpt-a", RequestId: "a-2"},
+		{UserId: 1, Username: "alice", CreatedAt: now - 60, Type: model.LogTypeError, ModelName: "gpt-a", ResourceQuota: &zeroResources, RequestId: "a-2"},
 		{UserId: 1, Username: "alice", CreatedAt: now - 400*24*3600, Type: model.LogTypeConsume, ModelName: "gpt-a", RequestId: "a-old"},
 	}
-	for i := range logs {
-		require.NoError(t, logDB.Create(&logs[i]).Error)
-	}
+	require.NoError(t, logDB.Create(&logs).Error)
 }
 
 func useLogExportDatabases(t *testing.T, mainDB *gorm.DB, logDB *gorm.DB, mainType common.DatabaseType, logType common.DatabaseType) {
@@ -123,6 +122,14 @@ func TestLogExportDatabaseMatrix(t *testing.T) {
 			t.Logf("log database: %s %s", tc.kind, version)
 			now := time.Now().Unix()
 			seedExportLogs(t, mainDB, model.LOG_DB, now)
+			var stored []model.Log
+			require.NoError(t, model.LOG_DB.Where("request_id IN ?", []string{"a-1", "a-2", "b-1"}).Order("request_id").Find(&stored).Error)
+			require.Len(t, stored, 3)
+			require.NotNil(t, stored[0].ResourceQuota)
+			assert.Equal(t, 10, *stored[0].ResourceQuota)
+			require.NotNil(t, stored[1].ResourceQuota)
+			assert.Zero(t, *stored[1].ResourceQuota)
+			assert.Nil(t, stored[2].ResourceQuota, "a historical unknown resource quota must remain NULL")
 			query := fmt.Sprintf("start_timestamp=%d&end_timestamp=%d", now-2*24*3600, now+3600)
 
 			listed := callLogHandler(t, GetUserLogs, 1, common.RoleCommonUser, query)[0]

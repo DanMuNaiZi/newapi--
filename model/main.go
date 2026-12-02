@@ -17,6 +17,8 @@ import (
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/callbacks"
+	"gorm.io/gorm/clause"
 )
 
 var commonGroupCol string
@@ -137,6 +139,63 @@ func normalizeClickHouseDSN(dsn string) string {
 	return parsed.String()
 }
 
+// ClickHouse's native Nullable(Int32) encoder accepts a scalar int or nil,
+// but not the *int that GORM binds for historical optional resource quotas.
+// Keep the public model and the stored NULL-versus-zero distinction intact.
+type clickHouseLogDialector struct{ clickhouse.Dialector }
+
+func (d *clickHouseLogDialector) Initialize(db *gorm.DB) error {
+	if err := d.Dialector.Initialize(db); err != nil {
+		return err
+	}
+	return db.Callback().Create().Replace("gorm:create", d.Create)
+}
+
+func (d *clickHouseLogDialector) Create(db *gorm.DB) {
+	if db.Error != nil || db.Statement.SQL.Len() != 0 {
+		d.Dialector.Create(db)
+		return
+	}
+	if db.Statement.Schema != nil && !db.Statement.Unscoped {
+		for _, c := range db.Statement.Schema.CreateClauses {
+			db.Statement.AddClause(c)
+		}
+	}
+	values := callbacks.ConvertToCreateValues(db.Statement)
+	if len(values.Values) == 0 {
+		return
+	}
+	// Normalize the actual batch bindings. The dialect's prepared batch path
+	// executes these rows directly, bypassing Statement.Vars and BindVarTo.
+	for _, row := range values.Values {
+		for index, value := range row {
+			if quota, ok := value.(*int); ok {
+				if quota == nil {
+					row[index] = nil
+				} else {
+					row[index] = *quota
+				}
+			}
+		}
+	}
+	db.Statement.AddClauseIfNotExists(clause.Insert{})
+	db.Statement.AddClause(clause.Values{Columns: values.Columns, Values: values.Values[:1]})
+	db.Statement.Build("INSERT", "VALUES", "ON CONFLICT")
+	if db.DryRun || db.Error != nil {
+		return
+	}
+	stmt, err := db.Statement.ConnPool.PrepareContext(db.Statement.Context, db.Statement.SQL.String())
+	if db.AddError(err) != nil {
+		return
+	}
+	defer stmt.Close()
+	for _, row := range values.Values {
+		if _, err := stmt.ExecContext(db.Statement.Context, row...); db.AddError(err) != nil {
+			return
+		}
+	}
+}
+
 func chooseDB(envName string, isLog bool) (*gorm.DB, common.DatabaseType, error) {
 	dsn := os.Getenv(envName)
 	if dsn != "" {
@@ -145,7 +204,9 @@ func chooseDB(envName string, isLog bool) (*gorm.DB, common.DatabaseType, error)
 				return nil, "", fmt.Errorf("%s does not support ClickHouse; use SQLite, MySQL, or PostgreSQL for the primary database and LOG_SQL_DSN for ClickHouse logs", envName)
 			}
 			common.SysLog(common.LogText("using ClickHouse as log database"))
-			db, err := gorm.Open(clickhouse.Open(normalizeClickHouseDSN(dsn)), newGormConfig(false))
+			db, err := gorm.Open(&clickHouseLogDialector{clickhouse.Dialector{Config: &clickhouse.Config{
+				DSN: normalizeClickHouseDSN(dsn),
+			}}}, newGormConfig(false))
 			return db, common.DatabaseTypeClickHouse, err
 		}
 		if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
