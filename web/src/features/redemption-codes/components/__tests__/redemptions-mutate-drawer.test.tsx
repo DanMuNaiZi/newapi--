@@ -101,7 +101,11 @@ function deferred<T>() {
   return { promise, reject, resolve }
 }
 
-function drawerTree(currentRow: Redemption, queryClient: QueryClient, open = true) {
+function drawerTree(
+  currentRow: Redemption,
+  queryClient: QueryClient,
+  open = true
+) {
   return (
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
@@ -139,7 +143,10 @@ async function renderDrawer(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
-  renderedDrawer = { queryClient, result: render(drawerTree(currentRow, queryClient)) }
+  renderedDrawer = {
+    queryClient,
+    result: render(drawerTree(currentRow, queryClient)),
+  }
 }
 
 async function rerenderDrawer(
@@ -149,7 +156,9 @@ async function rerenderDrawer(
   if (!renderedDrawer) {
     throw new Error('Expected a rendered redemption drawer')
   }
-  renderedDrawer.result.rerender(drawerTree(currentRow, renderedDrawer.queryClient, open))
+  renderedDrawer.result.rerender(
+    drawerTree(currentRow, renderedDrawer.queryClient, open)
+  )
 }
 
 function getSaveButton(): HTMLButtonElement {

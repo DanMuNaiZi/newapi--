@@ -72,9 +72,13 @@ export function useSidebarView(): ResolvedSidebarView {
     meta: { errorToast: false },
   })
   const badges: SidebarBadges = {
-    modelPricing: showPricingBadge && issueCount > 0
-      ? formatNumber(issueCount, toIntlLocale(i18n.resolvedLanguage || i18n.language))
-      : undefined,
+    modelPricing:
+      showPricingBadge && issueCount > 0
+        ? formatNumber(
+            issueCount,
+            toIntlLocale(i18n.resolvedLanguage || i18n.language)
+          )
+        : undefined,
   }
   const rootSidebarData = useSidebarData(badges)
   const configFilteredRoot = useSidebarConfig(rootSidebarData.navGroups)
@@ -97,7 +101,11 @@ export function useSidebarView(): ResolvedSidebarView {
     return {
       key: view.id,
       view,
-      navGroups: view.getNavGroups(t, rootSidebarData.systemSettingsAccess, badges),
+      navGroups: view.getNavGroups(
+        t,
+        rootSidebarData.systemSettingsAccess,
+        badges
+      ),
     }
   }
 

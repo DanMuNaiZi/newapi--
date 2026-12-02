@@ -113,7 +113,10 @@ export function useChannelMutateForm(props: UseChannelMutateFormParams) {
             }
           )
           if (!displayResponse.success) {
-            throw createServerError(displayResponse, t(ERROR_MESSAGES.UPDATE_FAILED))
+            throw createServerError(
+              displayResponse,
+              t(ERROR_MESSAGES.UPDATE_FAILED)
+            )
           }
         }
         return { messageKey: SUCCESS_MESSAGES.UPDATED }
