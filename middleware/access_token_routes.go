@@ -324,8 +324,17 @@ var (
 // a route is also the token scope it requires. It runs while routes are
 // registered and panics on conflicting declarations.
 func DeclareAccessTokenPermissionRoute(method, fullPath string, permission authz.Permission) {
+	declareAccessTokenRoute(method, fullPath, accessTokenScopeRule(service.AccessTokenScopeOf(permission)))
+}
+
+// DeclareAccessTokenSessionRoute rejects both legacy and scoped PATs at the
+// authentication boundary, before a browser-only action can be dispatched.
+func DeclareAccessTokenSessionRoute(method, fullPath string) {
+	declareAccessTokenRoute(method, fullPath, accessTokenSessionRule)
+}
+
+func declareAccessTokenRoute(method, fullPath string, rule accessTokenRouteRule) {
 	key := method + " " + fullPath
-	rule := accessTokenScopeRule(service.AccessTokenScopeOf(permission))
 	if _, ok := accessTokenRouteRules[key]; ok {
 		panic(fmt.Sprintf("access token route %s is declared twice", key))
 	}

@@ -50,8 +50,8 @@ func accessTokenEdit(description string) authz.ActionDefinition {
 }
 
 // accessTokenStaticResources covers dashboard routes that are not guarded by a
-// Casbin permission. Casbin resources come from authz.Catalog() at runtime and
-// must never be duplicated here.
+// Casbin permission in the upstream API. A shared resource/action keeps the
+// stored PAT label and uses its live Casbin grant.
 var accessTokenStaticResources = []AccessTokenResource{
 	{Resource: "profile", LabelKey: "Profile", group: AccessTokenGroupPersonal, minRole: common.RoleCommonUser, Actions: []authz.ActionDefinition{
 		accessTokenView("View your profile, groups, and available models."),
@@ -124,24 +124,26 @@ func AccessTokenScopeOf(permission authz.Permission) string {
 // omitted.
 func AccessTokenCatalog(userID, role int) []AccessTokenCatalogGroup {
 	resources := map[string][]AccessTokenResource{}
-	for _, resource := range accessTokenStaticResources {
-		if role < resource.minRole {
-			continue
-		}
-		resource.Actions = slices.Clone(resource.Actions)
-		resources[resource.group] = append(resources[resource.group], resource)
+	permissions := make(map[authz.Permission]bool)
+	for _, permission := range authz.AllPermissions() {
+		permissions[permission] = true
 	}
-	if role >= common.RoleAdminUser {
-		for _, definition := range authz.Catalog() {
-			resource := AccessTokenResource{Resource: definition.Resource, LabelKey: definition.LabelKey}
-			for _, action := range definition.Actions {
-				if authz.Can(userID, role, authz.Permission{Resource: definition.Resource, Action: action.Action}) {
-					resource.Actions = append(resource.Actions, action)
+	for _, resource := range AccessTokenScopeDictionary() {
+		grantable := resource.Actions[:0]
+		for _, action := range resource.Actions {
+			permission := authz.Permission{Resource: resource.Resource, Action: action.Action}
+			if permissions[permission] {
+				if !authz.Can(userID, role, permission) {
+					continue
 				}
+			} else if role < resource.minRole {
+				continue
 			}
-			if len(resource.Actions) > 0 {
-				resources[AccessTokenGroupAdmin] = append(resources[AccessTokenGroupAdmin], resource)
-			}
+			grantable = append(grantable, action)
+		}
+		if len(grantable) > 0 {
+			resource.Actions = grantable
+			resources[resource.group] = append(resources[resource.group], resource)
 		}
 	}
 	groups := make([]AccessTokenCatalogGroup, 0, 3)
@@ -159,12 +161,29 @@ func AccessTokenCatalog(userID, role int) []AccessTokenCatalogGroup {
 func AccessTokenScopeDictionary() []AccessTokenResource {
 	definitions := authz.Catalog()
 	resources := make([]AccessTokenResource, 0, len(accessTokenStaticResources)+len(definitions))
+	byName := make(map[string]int)
 	for _, resource := range accessTokenStaticResources {
+		byName[resource.Resource] = len(resources)
 		resource.Actions = slices.Clone(resource.Actions)
 		resources = append(resources, resource)
 	}
 	for _, definition := range definitions {
-		resources = append(resources, AccessTokenResource{Resource: definition.Resource, LabelKey: definition.LabelKey, Actions: definition.Actions})
+		index, exists := byName[definition.Resource]
+		if !exists {
+			resources = append(resources, AccessTokenResource{
+				Resource: definition.Resource, LabelKey: definition.LabelKey, Actions: definition.Actions,
+				group: AccessTokenGroupAdmin, minRole: common.RoleAuthorizedAdmin,
+			})
+			continue
+		}
+		// Existing PAT labels describe stored grants. Casbin can add more
+		// specific actions to the same resource, e.g. user:quota.
+		resource := &resources[index]
+		for _, action := range definition.Actions {
+			if !slices.ContainsFunc(resource.Actions, func(existing authz.ActionDefinition) bool { return existing.Action == action.Action }) {
+				resource.Actions = append(resource.Actions, action)
+			}
+		}
 	}
 	return resources
 }

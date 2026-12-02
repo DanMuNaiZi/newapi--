@@ -33,6 +33,7 @@ func TestUserPreviewReadOnlySessionBoundaries(t *testing.T) {
 	pat, _ := createScopedAccessToken(t, actor.Id, time.Now().Add(time.Hour).Unix(), "profile:read")
 
 	router := gin.New()
+	middleware.DeclareAccessTokenSessionRoute(http.MethodPost, "/api/user/:id/preview")
 	router.POST("/api/user/:id/preview", middleware.RootAuth(), StartUserPreview)
 	router.GET("/api/user/self", middleware.UserAuth(), GetSelf)
 	mutations := 0
@@ -140,7 +141,8 @@ func TestUserPreviewReadOnlySessionBoundaries(t *testing.T) {
 	// Issuing a preview is a browser-session action, never a PAT capability.
 	require.NoError(t, model.DB.Model(target).Update("status", common.UserStatusEnabled).Error)
 	patStart := request("POST", fmt.Sprintf("/api/user/%d/preview", target.Id), pat, "")
-	assert.Equal(t, http.StatusUnauthorized, patStart.Code)
+	assert.Equal(t, http.StatusForbidden, patStart.Code)
+	assert.Contains(t, patStart.Body.String(), "AUTH_SESSION_REQUIRED")
 	assert.NotContains(t, patStart.Body.String(), `"token"`)
 	revoked, err := model.RevokeUserSession(actor.Id, bundle.Session.SID, "preview test revoked")
 	require.NoError(t, err)

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/middleware"
@@ -78,8 +79,17 @@ var accessTokenExemptRoutes = []string{
 // accessTokenHelperRoutes are declared through handlePermissionRoute outside
 // channelPermissionRoutes.
 var accessTokenHelperRoutes = map[string]authz.Permission{
-	"GET /api/task_plugin_options": authz.TaskPluginBind,
-	"GET /api/audit":               authz.AuditRead,
+	"GET /api/task_plugin_options":                         authz.TaskPluginBind,
+	"GET /api/audit":                                       authz.AuditRead,
+	"GET /api/request_plugin/instances":                    authz.TaskPluginBind,
+	"POST /api/user/topup/manual-wechat/complete":          authz.UserQuota,
+	"POST /api/subscription/admin/orders/:trade_no/expire": authz.SubscriptionOperate,
+	"GET /api/lottery/admin/plans":                         authz.LotteryRead,
+	"PATCH /api/lottery/admin/plans/:id":                   authz.LotteryWrite,
+	"POST /api/lottery/admin/plans/:id/draw":               authz.LotteryOperate,
+	"GET /api/public-pool/admin/reward-plans":              authz.PublicPoolWrite,
+	"POST /api/referral-campaign/admin/events/:id/review":  authz.ReferralCampaignOperate,
+	"PATCH /api/github-registration/whitelist/:id":         authz.OAuthWrite,
 }
 
 func newAccessTokenScopeTestEngine(t *testing.T) *gin.Engine {
@@ -148,7 +158,9 @@ func TestAccessTokenRouteRulesCoverEveryDashboardRoute(t *testing.T) {
 
 func TestDashboardPerfMetricsRequiresAdminReadAccess(t *testing.T) {
 	setupRelayRouterTestDB(t)
-	require.NoError(t, model.DB.AutoMigrate(&model.UserAccessToken{}, &model.AuditLog{}, &model.PerfMetric{}))
+	require.NoError(t, model.DB.AutoMigrate(&model.UserAccessToken{}, &model.AuditLog{}, &model.PerfMetric{}, &model.CasbinRule{}, &model.AuthzRole{}))
+	common.IsMasterNode = true // setupRelayRouterTestDB restores the previous setting
+	require.NoError(t, authz.Init(model.DB))
 	engine := gin.New()
 	SetApiRouter(engine)
 	for _, tc := range []struct {
@@ -159,12 +171,16 @@ func TestDashboardPerfMetricsRequiresAdminReadAccess(t *testing.T) {
 		{"member", "log:read", common.RoleCommonUser, http.StatusForbidden},
 		{"admin-profile", "profile:read", common.RoleAdminUser, http.StatusForbidden},
 		{"admin-log", "log:read", common.RoleAdminUser, http.StatusOK},
+		{"admin-report-denied", "log:read", common.RoleAdminUser, http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/data/perf-metrics/summary", nil)
 			if tc.role != 0 {
 				user := model.User{Username: tc.name, AffCode: tc.name, Role: tc.role, Group: "default", Status: common.UserStatusEnabled}
 				require.NoError(t, model.DB.Create(&user).Error)
+				if tc.name == "admin-report-denied" {
+					require.NoError(t, authz.SetUserPermissions(user.Id, authz.PermissionsMap{authz.ResourceReport: {authz.ActionRead: false}}))
+				}
 				suffix, err := common.GenerateRandomCharsKey(43)
 				require.NoError(t, err)
 				raw := model.AccessTokenPrefix + suffix
@@ -178,6 +194,61 @@ func TestDashboardPerfMetricsRequiresAdminReadAccess(t *testing.T) {
 			assert.Equal(t, tc.want, recorder.Code)
 			assert.Contains(t, recorder.Header().Get("Cache-Control"), "no-store")
 		})
+	}
+}
+
+// A broad personal or management scope must never enable browser-only workflows.
+func TestAccessTokenBrowserOnlyRoutesRequireLiveSession(t *testing.T) {
+	setupRelayRouterTestDB(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.UserAccessToken{}, &model.UserSession{}, &model.Option{}, &model.AuditLog{}))
+	require.NoError(t, model.EnsureLegacyAccessTokenRetireAt(time.Now().Unix()))
+	legacy := "browser-only-legacy-root"
+	root := model.User{Username: "browser-root", AffCode: "browser-root", Role: common.RoleRootUser, Status: common.UserStatusEnabled, AccessToken: &legacy}
+	member := model.User{Username: "browser-member", AffCode: "browser-member", Role: common.RoleCommonUser, Status: common.UserStatusEnabled}
+	require.NoError(t, model.DB.Create(&root).Error)
+	require.NoError(t, model.DB.Create(&member).Error)
+	suffix, err := common.GenerateRandomCharsKey(43)
+	require.NoError(t, err)
+	scoped := model.AccessTokenPrefix + suffix
+	pat := model.UserAccessToken{Name: "test", TokenHash: model.AccessTokenFingerprint(scoped), TokenHint: model.AccessTokenHint(scoped)}
+	require.NoError(t, pat.SetScopes([]string{"user:security", "wallet:write", "lottery:operate"}))
+	require.NoError(t, model.CreateUserAccessToken(root.Id, &pat, service.AccessTokenMaxPerUser))
+	engine := gin.New()
+	SetApiRouter(engine)
+	preview := "/api/user/" + strconv.Itoa(member.Id) + "/preview"
+	for _, key := range []string{"POST /api/user/:id/preview", "POST /api/public-pool/contributions", "POST /api/lottery/results/:id/claim", "GET /api/usage-rankings"} {
+		rule, declared := middleware.AccessTokenRouteRule(key)
+		require.True(t, declared, key)
+		assert.Equal(t, "session", rule.Kind(), key)
+	}
+	for _, raw := range []string{scoped, legacy} {
+		for _, path := range []string{preview, "/api/public-pool/contributions", "/api/lottery/results/1/claim"} {
+			req := httptest.NewRequest(http.MethodPost, path, nil)
+			req.Header.Set("Authorization", "Bearer "+raw)
+			w := httptest.NewRecorder()
+			engine.ServeHTTP(w, req)
+			assert.Equal(t, http.StatusForbidden, w.Code, path)
+			assert.Contains(t, w.Body.String(), `"code":"AUTH_SESSION_REQUIRED"`, path)
+		}
+	}
+	for _, test := range []struct {
+		userID, want int
+	}{{member.Id, http.StatusForbidden}, {root.Id, http.StatusOK}} {
+		session, err := service.CreateLoginSession(test.userID, "password", "127.0.0.1", "route-test")
+		require.NoError(t, err)
+		req := httptest.NewRequest(http.MethodPost, preview, nil)
+		req.Header.Set("Authorization", "Bearer "+session.AccessToken)
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, req)
+		require.Equal(t, test.want, w.Code, w.Body.String())
+		if test.userID == root.Id {
+			assert.Contains(t, w.Body.String(), `"token":`)
+			_, err := model.RevokeUserSession(root.Id, session.Session.SID, "route-test")
+			require.NoError(t, err)
+			w = httptest.NewRecorder()
+			engine.ServeHTTP(w, req.Clone(req.Context()))
+			assert.Equal(t, http.StatusUnauthorized, w.Code)
+		}
 	}
 }
 

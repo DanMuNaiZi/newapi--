@@ -824,6 +824,7 @@ func TestOAuthBindProviderErrorConsumesSessionBoundFlow(t *testing.T) {
 type legacyGitHubOAuthProvider struct {
 	authFlowTestOAuthProvider
 	providerUserID     string
+	createdAt          time.Time
 	legacyID           string
 	verifiedEmails     []string
 	verifiedEmailsErr  error
@@ -832,10 +833,14 @@ type legacyGitHubOAuthProvider struct {
 
 func (*legacyGitHubOAuthProvider) GetName() string { return "GitHub" }
 func (provider *legacyGitHubOAuthProvider) GetUserInfo(context.Context, *oauth.OAuthToken) (*oauth.OAuthUser, error) {
+	createdAt := provider.createdAt
+	if createdAt.IsZero() {
+		createdAt = time.Now().AddDate(-1, 0, 0)
+	}
 	return &oauth.OAuthUser{
 		ProviderUserID: provider.providerUserID,
 		Username:       provider.legacyID,
-		CreatedAt:      time.Now().AddDate(-1, 0, 0).Unix(),
+		CreatedAt:      createdAt.Unix(),
 		Extra:          map[string]any{"legacy_id": provider.legacyID},
 	}, nil
 }
@@ -886,6 +891,64 @@ func legacyGitHubBindingAudits(t *testing.T) ([]model.AuditLog, []string) {
 		params = append(params, string(encoded))
 	}
 	return audits, params
+}
+
+// The registration gate applies to new accounts, never to a numeric identity
+// already bound to a local user. The fake provider is only the upstream boundary.
+func TestGitHubRegistrationGateAndBoundLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name                      string
+		days                      int
+		whitelist, bound, allowed bool
+	}{
+		{"young account", 2, false, false, false},
+		{"old enough", 90, false, false, true},
+		{"allowlisted young account", 2, true, false, true},
+		{"bound user logs in", 2, false, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupSecurityEnrollmentTest(t)
+			previousDays, previousEnabled := common.GitHubRegistrationMinAgeDays, common.RegisterEnabled
+			common.GitHubRegistrationMinAgeDays, common.RegisterEnabled = 30, !tc.bound
+			t.Cleanup(func() { common.GitHubRegistrationMinAgeDays, common.RegisterEnabled = previousDays, previousEnabled })
+			const id = "761221"
+			created := time.Now().UTC().AddDate(0, 0, -tc.days).Truncate(time.Second)
+			if tc.whitelist {
+				require.NoError(t, model.CreateGitHubRegistrationWhitelist(&model.GitHubRegistrationWhitelist{GitHubId: id}))
+			}
+			bound := &model.User{Username: "bound-github", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1, GitHubId: id, AffCode: "bound-github"}
+			if tc.bound {
+				require.NoError(t, model.DB.Create(bound).Error)
+			}
+			resp := legacyGitHubOAuthLogin(t, &legacyGitHubOAuthProvider{providerUserID: id, legacyID: "new-github", createdAt: created})
+			var answer struct {
+				Success bool `json:"success"`
+				Data    struct {
+					User struct {
+						Id int `json:"id"`
+					} `json:"user"`
+				} `json:"data"`
+				Key string `json:"message_key"`
+			}
+			require.NoError(t, common.Unmarshal(resp.Body.Bytes(), &answer))
+			require.Equal(t, tc.allowed, answer.Success)
+			var users []model.User
+			require.NoError(t, model.DB.Where("github_id = ?", id).Find(&users).Error)
+			if !tc.allowed {
+				assert.Empty(t, users)
+				assert.Equal(t, "The GitHub account must be at least {{days}} days old", answer.Key)
+				return
+			}
+			require.Len(t, users, 1)
+			assert.Equal(t, users[0].Id, answer.Data.User.Id)
+			if tc.bound {
+				assert.Equal(t, bound.Id, users[0].Id)
+			} else {
+				assert.Equal(t, created.Unix(), users[0].GithubCreatedAt)
+				assert.Equal(t, tc.whitelist, users[0].GithubAgeExempt)
+			}
+		})
+	}
 }
 
 func TestOAuthLoginLegacyGitHubBindingRequiresAccountEvidence(t *testing.T) {
@@ -1130,7 +1193,7 @@ func TestOAuthBindIgnoresLegacyGitHubUsernames(t *testing.T) {
 }
 
 func TestOAuthRegistrationPersistsInviter(t *testing.T) {
-	db, dialect := openTaskDialectDatabase(t, &model.User{}, &model.Log{})
+	db, dialect := openTaskDialectDatabase(t, &model.User{}, &model.Log{}, &model.GitHubRegistrationWhitelist{}, &model.ReferralCampaign{}, &model.ReferralCampaignEvent{})
 	oldDB, oldLogDB := model.DB, model.LOG_DB
 	oldMain, oldLog := common.MainDatabaseType(), common.LogDatabaseType()
 	oldRedis, oldRegister := common.RedisEnabled, common.RegisterEnabled
@@ -1147,7 +1210,7 @@ func TestOAuthRegistrationPersistsInviter(t *testing.T) {
 	})
 	inviter := model.User{Username: "inviter", AffCode: "valid-aff", Status: common.UserStatusEnabled}
 	require.NoError(t, db.Create(&inviter).Error)
-	for _, tc := range []struct {
+	for index, tc := range []struct {
 		name, code string
 		want       int
 	}{
@@ -1156,7 +1219,7 @@ func TestOAuthRegistrationPersistsInviter(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
 			provider := &oauth.GitHubProvider{}
-			identity := &oauth.OAuthUser{ProviderUserID: "inviter-test-" + tc.name, Username: "oauth-" + tc.name}
+			identity := &oauth.OAuthUser{ProviderUserID: fmt.Sprint(810001 + index), Username: "oauth-" + tc.name, CreatedAt: time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC).Unix()}
 			created, _, err := findOrCreateOAuthUser(ctx, provider, identity, &oauth.OAuthToken{}, tc.code)
 			require.NoError(t, err)
 			var stored model.User

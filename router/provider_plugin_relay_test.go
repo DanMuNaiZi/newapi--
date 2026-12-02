@@ -135,7 +135,7 @@ func newRelayHarness(t *testing.T) *relayHarness {
 	require.NoError(t, i18n.Init())
 	ratio_setting.InitRatioSettings()
 	require.NoError(t, model.DB.AutoMigrate(&model.Channel{}, &model.Log{}, &model.Option{}, &model.Task{}, &model.QuotaData{},
-		&model.UserSubscription{}, &model.SubscriptionPreConsumeRecord{}, &model.UserAccessToken{}))
+		&model.UserSubscription{}, &model.SubscriptionPreConsumeRecord{}, &model.UserAccessToken{}, &model.SystemTask{}, &model.ChannelErrorRecord{}))
 	previousMemory, previousLog, previousBatch, previousTimeout := common.MemoryCacheEnabled, common.LogConsumeEnabled, common.BatchUpdateEnabled, constant.StreamingTimeout
 	common.MemoryCacheEnabled, common.LogConsumeEnabled, common.BatchUpdateEnabled, constant.StreamingTimeout = true, true, false, 30
 	t.Cleanup(func() {
@@ -176,6 +176,13 @@ func (h *relayHarness) install(t *testing.T, channel *model.Channel) *model.Chan
 	require.NoError(t, model.DB.Where("1 = 1").Delete(&model.Ability{}).Error)
 	require.NoError(t, model.DB.Where("1 = 1").Delete(&model.Channel{}).Error)
 	channel.Id = 0
+	// These cases exercise provider protocol error contracts. Generic masking
+	// is the gateway default and has separate channel-policy coverage.
+	settings := channel.GetOtherSettings()
+	if settings.UpstreamErrorDisplay == nil {
+		settings.UpstreamErrorDisplay = &dto.UpstreamErrorDisplaySettings{ShowDetails: true}
+		channel.SetOtherSettings(settings)
+	}
 	require.NoError(t, channel.Insert())
 	model.InitChannelCache()
 	return channel

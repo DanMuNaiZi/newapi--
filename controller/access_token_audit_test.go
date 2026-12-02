@@ -327,6 +327,20 @@ func TestAccessTokenScopeDictionaryIgnoresTheViewersGrants(t *testing.T) {
 	response = accessTokenRequest(router, "GET", "/api/user/access_tokens/catalog", browser, "", "")
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	assert.NotContains(t, response.Body.String(), `"resource":"user"`, "the grant catalog stays filtered")
+
+	// Both catalogs use the same scope keys. Only the grant catalog applies the
+	// owner's live Casbin permissions, including explicit denials.
+	for _, role := range []int{common.RoleAdminUser, common.RoleAuthorizedAdmin} {
+		require.NoError(t, authz.SetUserPermissionsForRole(user.Id, role, authz.PermissionsMap{
+			authz.ResourceUser: {authz.ActionRead: true, authz.ActionWrite: false},
+		}))
+		_, err := service.NormalizeAccessTokenScopes(user.Id, role, []string{"user:write"})
+		assert.ErrorIs(t, err, service.ErrAccessTokenScopeForbidden)
+		grant, err := service.NormalizeAccessTokenScopes(user.Id, role, []string{"user:read"})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"user:read"}, grant)
+	}
+
 }
 
 func TestAccessTokenCreationChecksGrantBeforeConsumingProof(t *testing.T) {

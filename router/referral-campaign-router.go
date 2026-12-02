@@ -1,6 +1,8 @@
 package router
 
 import (
+	"net/http"
+
 	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/service/authz"
@@ -11,19 +13,19 @@ func registerReferralCampaignRoutes(apiRouter *gin.RouterGroup) {
 	userRoute := apiRouter.Group("/referral-campaign")
 	userRoute.Use(middleware.UserAuth())
 	{
-		userRoute.GET("/self", controller.GetReferralCampaignForSelf)
+		handlePersonalScopeRoute(userRoute, http.MethodGet, "/self", authz.Permission{Resource: "wallet", Action: authz.ActionRead}, controller.GetReferralCampaignForSelf)
 	}
 
 	adminRoute := apiRouter.Group("/referral-campaign/admin")
 	adminRoute.Use(middleware.ManagedAdminAuth())
 	{
-		adminRoute.GET("/reward-plans", middleware.RequirePermission(authz.ReferralCampaignWrite), controller.AdminListRewardSubscriptionPlans)
-		adminRoute.GET("/campaigns", middleware.RequirePermission(authz.ReferralCampaignRead), controller.AdminListReferralCampaigns)
-		adminRoute.POST("/campaigns", middleware.RequirePermission(authz.ReferralCampaignWrite), controller.AdminCreateReferralCampaign)
-		adminRoute.PUT("/campaigns/:id", middleware.RequirePermission(authz.ReferralCampaignWrite), controller.AdminUpdateReferralCampaign)
-		adminRoute.GET("/campaigns/:id/events", middleware.RequirePermission(authz.ReferralCampaignRead), controller.AdminListReferralCampaignEvents)
-		adminRoute.POST("/events/:id/retry-reward", middleware.RequirePermission(authz.ReferralCampaignOperate), controller.AdminRetryReferralCampaignReward)
-		adminRoute.GET("/events/:id/review", middleware.RequirePermission(authz.ReferralCampaignRead), controller.AdminGetReferralEventReview)
-		adminRoute.POST("/events/:id/review", middleware.RequirePermission(authz.ReferralCampaignOperate), controller.AdminReviewReferralEvent)
+		handlePermissionRoute(adminRoute, http.MethodGet, "/reward-plans", authz.ReferralCampaignWrite, controller.AdminListRewardSubscriptionPlans)
+		handlePermissionRoute(adminRoute, http.MethodGet, "/campaigns", authz.ReferralCampaignRead, controller.AdminListReferralCampaigns)
+		handlePermissionRoute(adminRoute, http.MethodPost, "/campaigns", authz.ReferralCampaignWrite, controller.AdminCreateReferralCampaign)
+		handlePermissionRoute(adminRoute, http.MethodPut, "/campaigns/:id", authz.ReferralCampaignWrite, controller.AdminUpdateReferralCampaign)
+		handlePermissionRoute(adminRoute, http.MethodGet, "/campaigns/:id/events", authz.ReferralCampaignRead, controller.AdminListReferralCampaignEvents)
+		handlePermissionRoute(adminRoute, http.MethodPost, "/events/:id/retry-reward", authz.ReferralCampaignOperate, controller.AdminRetryReferralCampaignReward)
+		handlePermissionRoute(adminRoute, http.MethodGet, "/events/:id/review", authz.ReferralCampaignRead, controller.AdminGetReferralEventReview)
+		handlePermissionRoute(adminRoute, http.MethodPost, "/events/:id/review", authz.ReferralCampaignOperate, controller.AdminReviewReferralEvent)
 	}
 }
