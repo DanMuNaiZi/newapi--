@@ -20,12 +20,9 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import z from 'zod'
 
 import { Models } from '@/features/models'
-import {
-  MODELS_SECTION_IDS,
-  MODELS_DEFAULT_SECTION,
-} from '@/features/models/section-registry'
-import { ROLE } from '@/lib/roles'
-import { useAuthStore } from '@/stores/auth-store'
+import { getReadableModelSections } from '@/features/models/lib/section-access'
+import { MODELS_SECTION_IDS } from '@/features/models/section-registry'
+import { getManagedAdminUser } from '@/hooks/use-managed-admin-user'
 
 const modelsSearchSchema = z.object({
   vPage: z.number().optional().catch(1),
@@ -50,20 +47,16 @@ const modelsSearchSchema = z.object({
 
 export const Route = createFileRoute('/_authenticated/models/$section')({
   beforeLoad: ({ params }) => {
-    const { auth } = useAuthStore.getState()
-
-    if (!auth.user || auth.user.role < ROLE.ADMIN) {
-      throw redirect({
-        to: '/403',
-      })
-    }
-
-    const validSections = MODELS_SECTION_IDS as unknown as string[]
-    if (!validSections.includes(params.section)) {
+    const sections = getReadableModelSections(getManagedAdminUser())
+    if (!sections.length) throw redirect({ to: '/403' })
+    if (!MODELS_SECTION_IDS.some((section) => section === params.section)) {
       throw redirect({
         to: '/models/$section',
-        params: { section: MODELS_DEFAULT_SECTION },
+        params: { section: sections[0] },
       })
+    }
+    if (!sections.some((section) => section === params.section)) {
+      throw redirect({ to: '/403' })
     }
   },
   validateSearch: modelsSearchSchema,

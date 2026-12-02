@@ -154,6 +154,7 @@ export type CodexUsageDialogData = {
 }
 
 type CodexUsageDialogProps = {
+  canOperate: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   channelName?: string
@@ -737,6 +738,7 @@ function ResetCreditItem(props: { credit: CodexResetCredit; index: number }) {
 }
 
 function ResetCreditsPanel(props: {
+  canOperate: boolean
   payload: CodexResetCreditsPayload | null
   response: CodexResetCreditsResponse | null
   usageAvailableCount: string
@@ -862,7 +864,12 @@ function ResetCreditsPanel(props: {
           variant={canReset ? 'destructive' : 'outline'}
           size='sm'
           onClick={props.onRequestReset}
-          disabled={!canReset || props.isLoading || props.isResetting}
+          disabled={
+            !props.canOperate ||
+            !canReset ||
+            props.isLoading ||
+            props.isResetting
+          }
           className='shrink-0'
         >
           <RotateCcw data-icon='inline-start' />
@@ -902,6 +909,7 @@ function ResetCreditsPanel(props: {
 }
 
 export function CodexUsageDialog({
+  canOperate,
   open,
   onOpenChange,
   channelName,
@@ -953,7 +961,7 @@ export function CodexUsageDialog({
   const resetCreditsText = Number.isFinite(Number(resetCredits))
     ? String(resetCredits)
     : '-'
-  const canResetCodexUsage = Number(resetCredits) > 0
+  const canResetCodexUsage = canOperate && Number(resetCredits) > 0
   const channelLabelName = channelDisplayName ?? channelName ?? '-'
   let channelLabelId = ''
   if (channelDisplayId != null) {
@@ -1215,6 +1223,7 @@ export function CodexUsageDialog({
           </CollapsibleTrigger>
           <CollapsibleContent className='border-t'>
             <ResetCreditsPanel
+              canOperate={canOperate}
               payload={resetCreditsPayload}
               response={resetCreditsResponse}
               usageAvailableCount={resetCreditsText}
@@ -1323,7 +1332,7 @@ export function CodexUsageDialog({
         </Collapsible>
       </div>
       <ConfirmDialog
-        open={resetConfirmOpen}
+        open={canOperate && resetConfirmOpen}
         onOpenChange={setResetConfirmOpen}
         title={t('Confirm usage reset')}
         desc={

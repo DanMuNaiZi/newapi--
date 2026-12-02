@@ -104,6 +104,7 @@ export function UsersTable() {
       | undefined) ?? []
 
   const { data: groupsData } = useQuery({
+    enabled: !readOnlyPreview,
     queryKey: ['groups'],
     queryFn: async () => requireServerSuccess(await getGroups()),
     staleTime: 5 * 60 * 1000,

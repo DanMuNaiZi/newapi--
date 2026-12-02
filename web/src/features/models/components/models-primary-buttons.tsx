@@ -29,8 +29,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useCanEditModelPricing } from '@/features/model-pricing/api'
+import { useManagedAdminUser } from '@/hooks/use-managed-admin-user'
+import { hasPermission } from '@/lib/admin-permissions'
 import { ROLE } from '@/lib/roles'
-import { useAuthStore } from '@/stores/auth-store'
 
 import { useModels } from './models-provider'
 
@@ -39,9 +40,8 @@ export function ModelsPrimaryButtons() {
   const { setOpen, setCurrentRow } = useModels()
   const canPrice = useCanEditModelPricing()
   // The order is a site setting, which only the root user can save.
-  const isRoot = useAuthStore(
-    (state) => state.auth.user?.role === ROLE.SUPER_ADMIN
-  )
+  const user = useManagedAdminUser()
+  const isRoot = user?.role === ROLE.SUPER_ADMIN
 
   const handleCreateModel = () => {
     setCurrentRow(null)
@@ -62,7 +62,12 @@ export function ModelsPrimaryButtons() {
 
   return (
     <div className='flex flex-wrap items-center gap-2'>
-      <Button onClick={handleSync} variant='outline' size='sm'>
+      <Button
+        disabled={!hasPermission(user, 'model', 'operate')}
+        onClick={handleSync}
+        variant='outline'
+        size='sm'
+      >
         {t('Sync metadata')}
       </Button>
       {canPrice && (
@@ -84,7 +89,11 @@ export function ModelsPrimaryButtons() {
         </Button>
       )}
       {/* Create Model */}
-      <Button onClick={handleCreateModel} size='sm'>
+      <Button
+        disabled={!hasPermission(user, 'model', 'write')}
+        onClick={handleCreateModel}
+        size='sm'
+      >
         <Plus className='h-4 w-4' />
         {t('Add Model')}
       </Button>
@@ -108,7 +117,10 @@ export function ModelsPrimaryButtons() {
 
           <DropdownMenuSeparator />
 
-          <DropdownMenuItem onClick={handlePrefillGroups}>
+          <DropdownMenuItem
+            disabled={!hasPermission(user, 'prefill_group', 'read')}
+            onClick={handlePrefillGroups}
+          >
             {t('Prefill Groups')}
             <DropdownMenuShortcut>
               <List className='h-4 w-4' />

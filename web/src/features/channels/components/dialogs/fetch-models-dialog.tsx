@@ -41,6 +41,7 @@ function normalizeModelNameList(models: readonly string[]): string[] {
 
 type FetchModelsDialogBaseProps = {
   open: boolean
+  canSave?: boolean
   onOpenChange: (open: boolean) => void
   redirectModels?: string[]
   redirectSourceModels?: string[]
@@ -64,6 +65,7 @@ export function FetchModelsDialog({
   open,
   onOpenChange,
   onModelsSelected,
+  canSave = true,
   redirectModels = [],
   redirectSourceModels = [],
   customFetcher,
@@ -138,6 +140,7 @@ export function FetchModelsDialog({
   }
 
   const handleSave = async () => {
+    if (!canSave) return
     // If onModelsSelected callback is provided, use it (form filling mode)
     if (onModelsSelected) {
       onModelsSelected(selectedModels)
@@ -249,7 +252,7 @@ export function FetchModelsDialog({
             <Button variant='outline' onClick={handleClose} disabled={isSaving}>
               {t('Cancel')}
             </Button>
-            <Button onClick={handleSave} disabled={isSaving}>
+            <Button onClick={handleSave} disabled={!canSave || isSaving}>
               {isSaving && <Loader2 className='mr-2 h-4 w-4 animate-spin' />}
               {isSaving ? t('Saving...') : t('Save Models')}
             </Button>

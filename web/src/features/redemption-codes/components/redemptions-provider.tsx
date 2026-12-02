@@ -19,10 +19,18 @@ For commercial licensing, please contact support@quantumnous.com
 import React, { useState } from 'react'
 
 import useDialogState from '@/hooks/use-dialog'
+import {
+  ADMIN_PERMISSION_ACTIONS,
+  ADMIN_PERMISSION_RESOURCES,
+  hasPermission,
+} from '@/lib/admin-permissions'
+import { useAuthStore } from '@/stores/auth-store'
 
 import type { Redemption, RedemptionsDialogType } from '../types'
 
 type RedemptionsContextType = {
+  canWrite: boolean
+  canOperate: boolean
   open: RedemptionsDialogType | null
   setOpen: (str: RedemptionsDialogType | null) => void
   currentRow: Redemption | null
@@ -40,6 +48,17 @@ export function RedemptionsProvider({
 }: {
   children: React.ReactNode
 }) {
+  const user = useAuthStore((s) => s.auth.user)
+  const canWrite = hasPermission(
+    user,
+    ADMIN_PERMISSION_RESOURCES.REDEMPTION,
+    ADMIN_PERMISSION_ACTIONS.WRITE
+  )
+  const canOperate = hasPermission(
+    user,
+    ADMIN_PERMISSION_RESOURCES.REDEMPTION,
+    ADMIN_PERMISSION_ACTIONS.OPERATE
+  )
   const [open, setOpen] = useDialogState<RedemptionsDialogType>(null)
   const [currentRow, setCurrentRow] = useState<Redemption | null>(null)
   const [refreshTrigger, setRefreshTrigger] = useState(0)
@@ -49,6 +68,8 @@ export function RedemptionsProvider({
   return (
     <RedemptionsContext
       value={{
+        canWrite,
+        canOperate,
         open,
         setOpen,
         currentRow,

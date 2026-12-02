@@ -28,9 +28,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { ROLE } from '@/lib/roles'
+import { useManagedAdminUser } from '@/hooks/use-managed-admin-user'
+import { hasPermission } from '@/lib/admin-permissions'
 import { requireServerSuccess } from '@/lib/server-error-message'
-import { useAuthStore } from '@/stores/auth-store'
 
 import { getChannelOps } from './api'
 import { ChannelsDialogs } from './components/channels-dialogs'
@@ -40,9 +40,8 @@ import { ChannelsTable } from './components/channels-table'
 
 export function Channels() {
   const { t } = useTranslation()
-  const isRoot = useAuthStore(
-    (state) => state.auth.user?.role === ROLE.SUPER_ADMIN
-  )
+  const user = useManagedAdminUser()
+  const canViewRetrySettings = hasPermission(user, 'system_settings', 'read')
   const channelOpsQuery = useQuery({
     queryKey: ['channel-ops'],
     queryFn: async () => requireServerSuccess(await getChannelOps()),
@@ -54,7 +53,7 @@ export function Channels() {
     typeof retryTimes === 'number' ? `${t('Max Retries')}: ${retryTimes}` : null
   let retryBadge = null
   if (retryLabel) {
-    retryBadge = isRoot ? (
+    retryBadge = canViewRetrySettings ? (
       <Tooltip>
         <TooltipTrigger
           render={

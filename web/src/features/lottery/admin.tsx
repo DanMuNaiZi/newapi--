@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Navigate } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -29,7 +30,9 @@ import {
   ADMIN_PERMISSION_RESOURCES,
   hasPermission,
 } from '@/lib/admin-permissions'
+import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
+import { useUserPreviewStore } from '@/stores/user-preview-store'
 
 import { cancelLotteryPlan, drawLotteryPlan, getAdminLotteryPlans } from './api'
 import { LotteryPlanCreateDrawer } from './components/lottery-plan-create-drawer'
@@ -44,11 +47,15 @@ import type { LotteryPlan } from './types'
 export function LotteryAdmin() {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
-  const canRead = hasPermission(
-    user,
-    ADMIN_PERMISSION_RESOURCES.LOTTERY,
-    ADMIN_PERMISSION_ACTIONS.READ
-  )
+  const previewing = useUserPreviewStore((state) => Boolean(state.token))
+  const canRead =
+    !previewing &&
+    (user?.role ?? ROLE.GUEST) >= ROLE.AUTHORIZED_ADMIN &&
+    hasPermission(
+      user,
+      ADMIN_PERMISSION_RESOURCES.LOTTERY,
+      ADMIN_PERMISSION_ACTIONS.READ
+    )
   const canWrite = hasPermission(
     user,
     ADMIN_PERMISSION_RESOURCES.LOTTERY,
@@ -128,7 +135,7 @@ export function LotteryAdmin() {
     cancelMutation.mutate(plan.id)
   }
 
-  if (!canRead) return null
+  if (!canRead) return <Navigate to='/403' replace />
 
   return (
     <>

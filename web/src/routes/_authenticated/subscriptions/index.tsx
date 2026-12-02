@@ -18,16 +18,20 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
+import { ManagedResourcePage } from '@/components/managed-resource-page'
 import { Subscriptions } from '@/features/subscriptions'
-import { ROLE } from '@/lib/roles'
-import { useAuthStore } from '@/stores/auth-store'
+import { getManagedAdminUser } from '@/hooks/use-managed-admin-user'
+import { hasPermission } from '@/lib/admin-permissions'
 
 export const Route = createFileRoute('/_authenticated/subscriptions/')({
   beforeLoad: () => {
-    const { auth } = useAuthStore.getState()
-    if (!auth.user || auth.user.role < ROLE.ADMIN) {
+    if (!hasPermission(getManagedAdminUser(), 'subscription', 'read')) {
       throw redirect({ to: '/403' })
     }
   },
-  component: Subscriptions,
+  component: () => (
+    <ManagedResourcePage resource='subscription'>
+      <Subscriptions />
+    </ManagedResourcePage>
+  ),
 })

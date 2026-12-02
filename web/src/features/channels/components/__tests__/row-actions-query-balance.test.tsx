@@ -93,7 +93,14 @@ test.each([
       useAuthStore.setState({
         auth: {
           ...originalAuth,
-          user: { id: 2, username: 'admin', role: ROLE.ADMIN },
+          user: {
+            id: 2,
+            username: 'admin',
+            role: ROLE.ADMIN,
+            permissions: {
+              admin_permissions: { channel: { read: true, operate: true } },
+            },
+          },
         },
       })
     }

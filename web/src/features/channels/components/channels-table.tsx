@@ -108,7 +108,7 @@ export function ChannelsTable() {
     enableTagMode,
     sorting,
     setSorting,
-    batchMode,
+    batchMode: requestedBatchMode,
     sensitiveVisible,
     setSensitiveVisible,
     priorityActionContainer,
@@ -216,19 +216,27 @@ export function ChannelsTable() {
     }
   }
 
+  const user = useAuthStore((state) => state.auth.user)
+  const canReadGroups = hasPermission(user, 'group', 'read')
+  const batchMode =
+    requestedBatchMode &&
+    ['write', 'operate', 'sensitive_write'].some((action) =>
+      hasPermission(user, 'channel', action)
+    )
   // Fetch groups for filter
   const { data: groupsData } = useQuery({
     queryKey: ['groups'],
+    enabled: canReadGroups,
     queryFn: async () => requireServerSuccess(await getGroups()),
   })
 
   const groupOptions = useMemo(
     () =>
-      (groupsData?.data || []).map((g) => ({
+      (canReadGroups ? (groupsData?.data ?? []) : []).map((g) => ({
         label: g,
         value: g,
       })),
-    [groupsData]
+    [canReadGroups, groupsData]
   )
 
   // Fetch channels data
@@ -325,7 +333,6 @@ export function ChannelsTable() {
     storageKey: CHANNELS_VIEW_MODE_STORAGE_KEY,
     defaultMode: 'card',
   })
-  const user = useAuthStore((state) => state.auth.user)
   const sortField = (sorting[0]?.id ??
     (idSort ? 'id' : 'priority')) as ChannelSortBy
   const sortDesc = sorting[0]?.desc ?? true

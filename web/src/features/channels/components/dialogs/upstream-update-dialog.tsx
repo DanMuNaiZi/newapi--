@@ -35,6 +35,8 @@ import { UpstreamModelSelection } from '../upstream-model-selection'
 
 type UpstreamUpdateDialogProps = {
   upstream: ChannelUpstreamUpdateState
+  canApply: boolean
+  canDetect: boolean
 }
 
 function ModelChangeList(props: { title: string; models: string[] }) {
@@ -65,7 +67,7 @@ export function UpstreamUpdateDialog(props: UpstreamUpdateDialogProps) {
   return (
     <UpstreamUpdateSession
       key={`${props.upstream.previewVersion}-${props.upstream.result ? 'result' : 'preview'}`}
-      upstream={props.upstream}
+      {...props}
     />
   )
 }
@@ -118,7 +120,7 @@ function UpstreamUpdateSession(props: UpstreamUpdateDialogProps) {
                   onClick={() =>
                     props.upstream.detectChannelUpdates(props.upstream.channel)
                   }
-                  disabled={props.upstream.applyLoading}
+                  disabled={!props.canDetect || props.upstream.applyLoading}
                 >
                   {t('Refresh preview')}
                 </Button>
@@ -126,6 +128,7 @@ function UpstreamUpdateSession(props: UpstreamUpdateDialogProps) {
                   className='h-auto min-h-8 max-w-full whitespace-normal'
                   onClick={() => setConfirmOpen(true)}
                   disabled={
+                    !props.canApply ||
                     props.upstream.applyLoading ||
                     !!props.upstream.applyError ||
                     (!selectedAdd.length && !selectedRemove.length)
@@ -275,7 +278,7 @@ function UpstreamUpdateSession(props: UpstreamUpdateDialogProps) {
         )}
       </Dialog>
       <ConfirmDialog
-        open={confirmOpen && !result}
+        open={props.canApply && confirmOpen && !result}
         onOpenChange={(open) =>
           !props.upstream.applyLoading && setConfirmOpen(open)
         }
@@ -295,6 +298,7 @@ function UpstreamUpdateSession(props: UpstreamUpdateDialogProps) {
         isLoading={props.upstream.applyLoading}
         className='max-h-(--dialog-available-height) overflow-y-auto [&_button]:h-auto [&_button]:min-h-8 [&_button]:whitespace-normal'
         handleConfirm={async () => {
+          if (!props.canApply) return
           await props.upstream.applyUpdates({
             addModels: selectedAdd,
             removeModels: selectedRemove,

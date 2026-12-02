@@ -24,14 +24,18 @@ import {
   ADMIN_PERMISSION_RESOURCES,
   hasPermission,
 } from '@/lib/admin-permissions'
+import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
+import { useUserPreviewStore } from '@/stores/user-preview-store'
 
 export const Route = createFileRoute('/_authenticated/lotteries/admin')({
   beforeLoad: () => {
-    const { auth } = useAuthStore.getState()
+    const { user } = useAuthStore.getState().auth
     if (
+      useUserPreviewStore.getState().token ||
+      (user?.role ?? ROLE.GUEST) < ROLE.AUTHORIZED_ADMIN ||
       !hasPermission(
-        auth.user,
+        user,
         ADMIN_PERMISSION_RESOURCES.LOTTERY,
         ADMIN_PERMISSION_ACTIONS.READ
       )

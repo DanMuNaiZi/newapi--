@@ -24,10 +24,11 @@ import {
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Toaster, toast } from 'sonner'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { useDataTable } from '@/components/data-table'
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { getRedemptions } from '../../api'
 import type { Redemption } from '../../types'
@@ -115,7 +116,19 @@ async function setup() {
   return { user: userEvent.setup(), remove }
 }
 
+beforeEach(() => {
+  useAuthStore.getState().auth.setUser({
+    id: 7,
+    username: 'manager',
+    role: 5,
+    permissions: {
+      admin_permissions: { redemption: { read: true, operate: true } },
+    },
+  })
+})
+
 afterEach(() => {
+  useAuthStore.getState().auth.setUser(null)
   toast.dismiss()
   for (const client of clients) client.clear()
   clients.length = 0

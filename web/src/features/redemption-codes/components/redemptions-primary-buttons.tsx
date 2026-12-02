@@ -31,7 +31,7 @@ import { useRedemptions } from './redemptions-provider'
 
 export function RedemptionsPrimaryButtons() {
   const { t } = useTranslation()
-  const { setOpen, triggerRefresh } = useRedemptions()
+  const { canWrite, canOperate, setOpen, triggerRefresh } = useRedemptions()
   const [showDeleteInvalidConfirm, setShowDeleteInvalidConfirm] =
     useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -60,23 +60,27 @@ export function RedemptionsPrimaryButtons() {
   return (
     <>
       <div className='flex flex-wrap gap-2'>
-        <Button
-          size='sm'
-          variant='outline'
-          onClick={() => setShowDeleteInvalidConfirm(true)}
-        >
-          <Trash2 className='text-destructive h-4 w-4' />
-          {t('Delete Invalid')}
-        </Button>
-        <Button size='sm' onClick={() => setOpen('create')}>
-          <Plus className='h-4 w-4' />
-          {t('Create Code')}
-        </Button>
+        {canOperate && (
+          <Button
+            size='sm'
+            variant='outline'
+            onClick={() => setShowDeleteInvalidConfirm(true)}
+          >
+            <Trash2 className='text-destructive h-4 w-4' />
+            {t('Delete Invalid')}
+          </Button>
+        )}
+        {canWrite && (
+          <Button size='sm' onClick={() => setOpen('create')}>
+            <Plus className='h-4 w-4' />
+            {t('Create Code')}
+          </Button>
+        )}
       </div>
 
       <ConfirmDialog
         destructive
-        open={showDeleteInvalidConfirm}
+        open={canOperate && showDeleteInvalidConfirm}
         onOpenChange={setShowDeleteInvalidConfirm}
         handleConfirm={handleDeleteInvalid}
         isLoading={isDeleting}

@@ -19,6 +19,12 @@ For commercial licensing, please contact support@quantumnous.com
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
+import {
+  ADMIN_PERMISSION_ACTIONS,
+  ADMIN_PERMISSION_RESOURCES,
+  hasPermission,
+} from '@/lib/admin-permissions'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { RedemptionsDialogs } from './components/redemptions-dialogs'
 import { RedemptionsPrimaryButtons } from './components/redemptions-primary-buttons'
@@ -27,6 +33,16 @@ import { RedemptionsTable } from './components/redemptions-table'
 
 export function Redemptions() {
   const { t } = useTranslation()
+  const user = useAuthStore((s) => s.auth.user)
+  if (
+    !hasPermission(
+      user,
+      ADMIN_PERMISSION_RESOURCES.REDEMPTION,
+      ADMIN_PERMISSION_ACTIONS.READ
+    )
+  ) {
+    return null
+  }
   return (
     <RedemptionsProvider>
       <SectionPageLayout fixedContent>

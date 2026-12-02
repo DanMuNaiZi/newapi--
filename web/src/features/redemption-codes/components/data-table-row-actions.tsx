@@ -50,7 +50,8 @@ export function DataTableRowActions<TData>({
 }: DataTableRowActionsProps<TData>) {
   const { t } = useTranslation()
   const redemption = redemptionSchema.parse(row.original)
-  const { setOpen, setCurrentRow, triggerRefresh } = useRedemptions()
+  const { canWrite, canOperate, setOpen, setCurrentRow, triggerRefresh } =
+    useRedemptions()
   const isEnabled = redemption.status === REDEMPTION_STATUS.ENABLED
   const isUsed = redemption.status === REDEMPTION_STATUS.USED
   const isExpired = isRedemptionExpired(
@@ -80,64 +81,70 @@ export function DataTableRowActions<TData>({
   }
 
   const canEdit = isEnabled && !isExpired
-  const canToggle = !isUsed && !isExpired
+  const canToggle = canWrite && !isUsed && !isExpired
 
   return (
     <div className='-ml-1.5 flex items-center gap-1'>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant='ghost'
-              size='icon-sm'
+      {canWrite && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant='ghost'
+                size='icon-sm'
+                onClick={() => {
+                  setCurrentRow(redemption)
+                  setOpen('update')
+                }}
+                disabled={!canEdit}
+                aria-label={t('Edit')}
+              />
+            }
+          >
+            <Edit />
+          </TooltipTrigger>
+          <TooltipContent>{t('Edit')}</TooltipContent>
+        </Tooltip>
+      )}
+
+      {(canToggle || canOperate) && (
+        <DataTableRowActionMenu ariaLabel={t('Open menu')} modal={false}>
+          {canToggle && (
+            <DropdownMenuItem onClick={handleToggleStatus}>
+              {isEnabled ? (
+                <>
+                  {t('Disable')}
+                  <DropdownMenuShortcut>
+                    <PowerOff size={16} />
+                  </DropdownMenuShortcut>
+                </>
+              ) : (
+                <>
+                  {t('Enable')}
+                  <DropdownMenuShortcut>
+                    <Power size={16} />
+                  </DropdownMenuShortcut>
+                </>
+              )}
+            </DropdownMenuItem>
+          )}
+          {canToggle && canOperate && <DropdownMenuSeparator />}
+          {canOperate && (
+            <DropdownMenuItem
               onClick={() => {
                 setCurrentRow(redemption)
-                setOpen('update')
+                setOpen('delete')
               }}
-              disabled={!canEdit}
-              aria-label={t('Edit')}
-            />
-          }
-        >
-          <Edit />
-        </TooltipTrigger>
-        <TooltipContent>{t('Edit')}</TooltipContent>
-      </Tooltip>
-
-      <DataTableRowActionMenu ariaLabel={t('Open menu')} modal={false}>
-        {canToggle && (
-          <DropdownMenuItem onClick={handleToggleStatus}>
-            {isEnabled ? (
-              <>
-                {t('Disable')}
-                <DropdownMenuShortcut>
-                  <PowerOff size={16} />
-                </DropdownMenuShortcut>
-              </>
-            ) : (
-              <>
-                {t('Enable')}
-                <DropdownMenuShortcut>
-                  <Power size={16} />
-                </DropdownMenuShortcut>
-              </>
-            )}
-          </DropdownMenuItem>
-        )}
-        {canToggle && <DropdownMenuSeparator />}
-        <DropdownMenuItem
-          onClick={() => {
-            setCurrentRow(redemption)
-            setOpen('delete')
-          }}
-          className='text-destructive focus:text-destructive'
-        >
-          {t('Delete')}
-          <DropdownMenuShortcut>
-            <Trash2 size={16} />
-          </DropdownMenuShortcut>
-        </DropdownMenuItem>
-      </DataTableRowActionMenu>
+              className='text-destructive focus:text-destructive'
+            >
+              {t('Delete')}
+              <DropdownMenuShortcut>
+                <Trash2 size={16} />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+          )}
+        </DataTableRowActionMenu>
+      )}
     </div>
   )
 }

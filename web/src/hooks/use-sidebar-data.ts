@@ -45,7 +45,12 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import type { NavItem, SidebarBadges, SidebarData } from '@/components/layout/types'
+import type {
+  NavItem,
+  SidebarBadges,
+  SidebarData,
+} from '@/components/layout/types'
+import { getReadableModelSections } from '@/features/models/lib/section-access'
 import {
   getSystemSettingsAccess,
   getSystemSettingsLandingPath,
@@ -82,13 +87,13 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
       icon: Radio,
     })
   }
-  if (
-    can(ADMIN_PERMISSION_RESOURCES.MODEL) ||
-    can(ADMIN_PERMISSION_RESOURCES.DEPLOYMENT)
-  ) {
+  const modelLanding = getReadableModelSections(user)[0]
+  if (modelLanding) {
     adminItems.push({
       title: t('Models'),
-      url: '/models/metadata',
+      url: `/models/${modelLanding}`,
+      activeUrls: ['/models'],
+      configUrls: ['/models'],
       icon: Box,
     })
   }
@@ -152,15 +157,18 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
     })
   }
   if (isRoot) {
-    adminItems.push({
-      title: t('Plugins'),
-      url: '/task-plugins',
-      icon: PlugZap,
-    }, {
-      title: t('Request processing'),
-      url: '/request-processing',
-      icon: Workflow,
-    })
+    adminItems.push(
+      {
+        title: t('Plugins'),
+        url: '/task-plugins',
+        icon: PlugZap,
+      },
+      {
+        title: t('Request processing'),
+        url: '/request-processing',
+        icon: Workflow,
+      }
+    )
   }
   const systemSettingsLandingPath = getSystemSettingsLandingPath(user)
   if (systemSettingsLandingPath) {

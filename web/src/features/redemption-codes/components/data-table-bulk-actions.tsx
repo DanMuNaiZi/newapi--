@@ -45,7 +45,7 @@ type DataTableBulkActionsProps = {
 
 export function DataTableBulkActions(props: DataTableBulkActionsProps) {
   const { t } = useTranslation()
-  const { triggerRefresh } = useRedemptions()
+  const { canOperate, triggerRefresh } = useRedemptions()
   const [deleteTargets, setDeleteTargets] = useState<Redemption[] | null>(null)
   const selectedRows = props.table.getFilteredSelectedRowModel().rows
 
@@ -99,31 +99,33 @@ export function DataTableBulkActions(props: DataTableBulkActionsProps) {
           successTooltip={t('Codes copied!')}
           aria-label={t('Copy selected codes')}
         />
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant='destructive'
-                size='icon'
-                className='size-8'
-                aria-label={t('Delete selected redemption codes')}
-                disabled={deletion.isPending}
-                onClick={() =>
-                  setDeleteTargets(selectedRows.map((row) => row.original))
-                }
-              />
-            }
-          >
-            <Trash2 aria-hidden='true' />
-          </TooltipTrigger>
-          <TooltipContent>
-            {t('Delete selected redemption codes')}
-          </TooltipContent>
-        </Tooltip>
+        {canOperate && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant='destructive'
+                  size='icon'
+                  className='size-8'
+                  aria-label={t('Delete selected redemption codes')}
+                  disabled={deletion.isPending}
+                  onClick={() =>
+                    setDeleteTargets(selectedRows.map((row) => row.original))
+                  }
+                />
+              }
+            >
+              <Trash2 aria-hidden='true' />
+            </TooltipTrigger>
+            <TooltipContent>
+              {t('Delete selected redemption codes')}
+            </TooltipContent>
+          </Tooltip>
+        )}
       </BulkActionsToolbar>
       <ConfirmDialog
         destructive
-        open={deleteTargets !== null}
+        open={canOperate && deleteTargets !== null}
         onOpenChange={(open) => {
           if (!open && !deletion.isPending) setDeleteTargets(null)
         }}

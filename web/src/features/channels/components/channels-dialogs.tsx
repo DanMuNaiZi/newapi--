@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { CHANNEL_TYPE_VLLM, CHANNEL_TYPE_SGLANG } from '../constants'
+import { useChannelManagementAccess } from '../hooks/use-channel-management-access'
 import { useChannels } from './channels-provider'
 import { BalanceQueryDialog } from './dialogs/balance-query-dialog'
 import { ChannelErrorRecordsDialog } from './dialogs/channel-error-records-dialog'
@@ -33,6 +34,8 @@ import { UpstreamUpdateDialog } from './dialogs/upstream-update-dialog'
 import { ChannelMutateDrawer } from './drawers/channel-mutate-drawer'
 
 export function ChannelsDialogs() {
+  const { canWrite, canOperate, canEditSensitive } =
+    useChannelManagementAccess()
   const { open, setOpen, currentRow, upstream } = useChannels()
 
   return (
@@ -54,14 +57,17 @@ export function ChannelsDialogs() {
         )}
       {/* Channel Create/Update Drawer */}
       <ChannelMutateDrawer
-        open={open === 'create-channel' || open === 'update-channel'}
+        open={
+          (canEditSensitive && open === 'create-channel') ||
+          (canWrite && open === 'update-channel')
+        }
         onOpenChange={(v) => !v && setOpen(null)}
         currentRow={open === 'update-channel' ? currentRow : null}
       />
 
       {/* Test Channel Dialog */}
       <ChannelTestDialog
-        open={open === 'test-channel'}
+        open={canOperate && open === 'test-channel'}
         onOpenChange={(v) => !v && setOpen(null)}
       />
 
@@ -77,48 +83,53 @@ export function ChannelsDialogs() {
 
       {/* Balance Query Dialog */}
       <BalanceQueryDialog
-        open={open === 'balance-query'}
+        open={canOperate && open === 'balance-query'}
         onOpenChange={(v) => !v && setOpen(null)}
       />
 
       {/* Fetch Models Dialog */}
       <FetchModelsDialog
-        open={open === 'fetch-models'}
+        canSave={canWrite}
+        open={canOperate && open === 'fetch-models'}
         onOpenChange={(v) => !v && setOpen(null)}
       />
 
       {/* Ollama Models Dialog */}
       <OllamaModelsDialog
-        open={open === 'ollama-models'}
+        open={canEditSensitive && open === 'ollama-models'}
         onOpenChange={(v) => !v && setOpen(null)}
       />
 
       {/* Copy Channel Dialog */}
       <CopyChannelDialog
-        open={open === 'copy-channel'}
+        open={canEditSensitive && open === 'copy-channel'}
         onOpenChange={(v) => !v && setOpen(null)}
       />
 
       {/* Multi-Key Management Dialog */}
       <MultiKeyManageDialog
-        open={open === 'multi-key-manage'}
+        open={canOperate && open === 'multi-key-manage'}
         onOpenChange={(v) => !v && setOpen(null)}
       />
 
       {/* Tag Batch Edit Dialog */}
       <TagBatchEditDialog
-        open={open === 'tag-batch-edit'}
+        open={canWrite && open === 'tag-batch-edit'}
         onOpenChange={(v) => !v && setOpen(null)}
       />
 
       {/* Edit Tag Dialog */}
       <EditTagDialog
-        open={open === 'edit-tag'}
+        open={canWrite && open === 'edit-tag'}
         onOpenChange={(v) => !v && setOpen(null)}
       />
 
       {/* Upstream Model Update Dialog */}
-      <UpstreamUpdateDialog upstream={upstream} />
+      <UpstreamUpdateDialog
+        upstream={upstream}
+        canApply={canWrite}
+        canDetect={canOperate}
+      />
     </>
   )
 }

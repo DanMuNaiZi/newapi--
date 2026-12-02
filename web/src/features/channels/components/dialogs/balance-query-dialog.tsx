@@ -36,6 +36,7 @@ import { handleServerError } from '@/lib/handle-server-error'
 import { createServerError } from '@/lib/server-error-message'
 
 import { getCodexUsage, updateChannelBalance } from '../../api'
+import { useChannelManagementAccess } from '../../hooks/use-channel-management-access'
 import { channelsQueryKeys } from '../../lib'
 import { formatChannelBalanceSummary } from '../../lib/channel-balance'
 import { ChannelBalanceDetails } from '../channel-balance-details'
@@ -54,6 +55,7 @@ type BalanceQueryDialogProps = {
 export function BalanceQueryDialog(props: BalanceQueryDialogProps) {
   const { t, i18n } = useTranslation()
   const { currentRow, setCurrentRow } = useChannels()
+  const { canOperate } = useChannelManagementAccess()
   const queryClient = useQueryClient()
   const [isQuerying, setIsQuerying] = useState(false)
   const [balance, setBalance] = useState<number | null>(null)
@@ -156,6 +158,7 @@ export function BalanceQueryDialog(props: BalanceQueryDialogProps) {
   if (isCodex) {
     return (
       <CodexUsageDialog
+        canOperate={canOperate}
         open={props.open}
         onOpenChange={(v) => {
           if (!v) handleClose()

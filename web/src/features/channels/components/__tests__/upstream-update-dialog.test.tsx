@@ -74,7 +74,7 @@ function UpstreamUpdateHarness(props: { refresh?: () => Promise<void> }) {
       >
         Other channel
       </Button>
-      <UpstreamUpdateDialog upstream={upstream} />
+      <UpstreamUpdateDialog upstream={upstream} canApply canDetect />
     </>
   )
 }

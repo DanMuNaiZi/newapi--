@@ -40,13 +40,13 @@ import { Profile } from '@/features/profile'
 import { api } from '@/lib/api'
 import { createAppQueryClient } from '@/lib/query-client'
 import { statusQueryOptions } from '@/lib/status-query'
+import { Route as UsersRoute } from '@/routes/_authenticated/users'
 import { useAuthStore } from '@/stores/auth-store'
 import { useUserPreviewStore } from '@/stores/user-preview-store'
 
 import type { User } from '../../types'
 import { UsersMutateDrawer } from '../users-mutate-drawer'
 import { UsersProvider } from '../users-provider'
-import { UsersTable } from '../users-table'
 
 const clients: QueryClient[] = []
 const originalAdapter = api.defaults.adapter
@@ -224,17 +224,7 @@ it('admin cannot edit the audit permission even when the catalog is available', 
   expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument()
 })
 
-function PreviewUsersPage() {
-  return (
-    <TooltipProvider>
-      <UsersProvider>
-        <UsersTable />
-      </UsersProvider>
-    </TooltipProvider>
-  )
-}
-
-it('entering a target preview cancels actor queries and keeps the mounted admin list from refetching', async () => {
+it('entering preview from the guarded users page cancels actor queries and reaches the target profile without a 403', async () => {
   const actor = {
     id: 1,
     username: 'root',
@@ -296,6 +286,10 @@ it('entering a target preview cancels actor queries and keeps the mounted admin 
         )
       }
       data = { success: true, data: { items: [previewTarget], total: 1 } }
+    } else if (config.url === '/api/group/' && !preview) {
+      data = { success: true, data: ['default'] }
+    } else if (config.url === '/api/authz/catalog' && !preview) {
+      data = { success: true, data: { resources: [], roles: [] } }
     } else if (config.url === '/api/user/2/preview') {
       data = {
         success: true,
@@ -329,7 +323,8 @@ it('entering a target preview cancels actor queries and keeps the mounted admin 
   const users = createRoute({
     getParentRoute: () => auth,
     path: 'users/',
-    component: PreviewUsersPage,
+    beforeLoad: UsersRoute.options.beforeLoad as () => void,
+    component: UsersRoute.options.component,
   })
   const profile = createRoute({
     getParentRoute: () => auth,
@@ -337,8 +332,18 @@ it('entering a target preview cancels actor queries and keeps the mounted admin 
     beforeLoad: () => profileLoad,
     component: Profile,
   })
+  const enterForbidden = vi.fn(() => undefined)
+  const forbidden = createRoute({
+    getParentRoute: () => root,
+    path: '/403',
+    beforeLoad: enterForbidden,
+    component: () => <p>Denied</p>,
+  })
   const router = createRouter({
-    routeTree: root.addChildren([auth.addChildren([users, profile])]),
+    routeTree: root.addChildren([
+      auth.addChildren([users, profile]),
+      forbidden,
+    ]),
     history: createMemoryHistory({ initialEntries: ['/users/'] }),
     defaultPendingMs: 0,
     defaultPendingMinMs: 0,
@@ -346,7 +351,9 @@ it('entering a target preview cancels actor queries and keeps the mounted admin 
   await router.load()
   render(
     <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
+      <TooltipProvider>
+        <RouterProvider router={router} />
+      </TooltipProvider>
     </QueryClientProvider>
   )
   await screen.findByText('preview-target')
@@ -374,9 +381,11 @@ it('entering a target preview cancels actor queries and keeps the mounted admin 
   try {
     await userEvent.click(screen.getByRole('button', { name: 'View as user' }))
     await waitFor(() => expect(router.state.isLoading).toBe(true))
-    expect(screen.getByText('preview-target')).toBeVisible()
-    // The app shell refreshes public status after the cache is cleared;
-    // applying its currency config re-renders the still-mounted user table.
+    await waitFor(() =>
+      expect(screen.queryByText('preview-target')).not.toBeInTheDocument()
+    )
+    expect(enterForbidden).not.toHaveBeenCalled()
+    // Public status can refresh while profile loading is deliberately held open.
     await act(async () => {
       await client.fetchQuery(statusQueryOptions)
     })
@@ -389,6 +398,13 @@ it('entering a target preview cancels actor queries and keeps the mounted admin 
     expect(
       requests.filter((request) => request.url === '/api/user/')
     ).toHaveLength(1)
+    expect(
+      requests.some(
+        (request) =>
+          request.url === '/api/group/' &&
+          request.headers.get('New-Api-User-Preview')
+      )
+    ).toBe(false)
     expect(errorToast).not.toHaveBeenCalled()
     expect(screen.queryByText('Settings & Preferences')).not.toBeInTheDocument()
     expect(screen.queryByText('Daily Check-in')).not.toBeInTheDocument()
@@ -404,6 +420,16 @@ it('entering a target preview cancels actor queries and keeps the mounted admin 
     )
     expect(isCancelledError(await pendingActor)).toBe(true)
     expect(cancellationPreviewTokens).toEqual([null])
+    expect(router.state.location.pathname.replace(/\/$/, '')).toBe('/profile')
+    expect(enterForbidden).not.toHaveBeenCalled()
+
+    // A new navigation has no privileged page to unmount: its beforeLoad must still deny access.
+    await act(async () => {
+      await router.navigate({ to: '/users' })
+    })
+    expect(await screen.findByText('Denied')).toBeVisible()
+    expect(enterForbidden).toHaveBeenCalled()
+    expect(requests.filter(({ url }) => url === '/api/user/')).toHaveLength(1)
   } finally {
     await act(async () => {
       finishProfileLoad()

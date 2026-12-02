@@ -24,15 +24,29 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createInstance } from 'i18next'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { Route as ChannelsRoute } from '@/routes/_authenticated/channels'
+import { Route as ModelsIndex } from '@/routes/_authenticated/models'
+import { Route as ModelsSection } from '@/routes/_authenticated/models/$section'
+import { Route as SubscriptionsRoute } from '@/routes/_authenticated/subscriptions'
+import { Route as UsersRoute } from '@/routes/_authenticated/users'
+import { useAuthStore } from '@/stores/auth-store'
+import { useUserPreviewStore } from '@/stores/user-preview-store'
 
 import type { Channel } from '../../types'
+import { ChannelsPrimaryButtons } from '../channels-primary-buttons'
 import { ChannelsProvider } from '../channels-provider'
 import { ChannelsTable } from '../channels-table'
 
@@ -82,6 +96,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  useAuthStore.getState().auth.reset()
+  useUserPreviewStore.getState().clear()
   clients.splice(0).forEach((client) => client.clear())
   vi.restoreAllMocks()
 })
@@ -97,6 +113,9 @@ async function renderChannelsPage(searchGate: () => Promise<void>) {
         },
       }
     }
+    if (url === '/api/system-info/sync') {
+      return { data: { success: true, data: { nodes: [], topics: [] } } }
+    }
     return { data: { success: true, data: ['vip'] } }
   })
   const client = new QueryClient({
@@ -110,6 +129,7 @@ async function renderChannelsPage(searchGate: () => Promise<void>) {
     path: 'channels/',
     component: () => (
       <ChannelsProvider>
+        <ChannelsPrimaryButtons />
         <ChannelsTable />
       </ChannelsProvider>
     ),
@@ -154,3 +174,141 @@ it('refetches the channel list with the current filters and marks Refresh busy w
   release()
   await waitFor(() => expect(refresh).toHaveAttribute('aria-busy', 'false'))
 })
+
+it('admits only the assigned management resources and model sections, not role numbers alone', () => {
+  const channel = ChannelsRoute.options.beforeLoad as () => void
+  const users = UsersRoute.options.beforeLoad as () => void
+  const subscriptions = SubscriptionsRoute.options.beforeLoad as () => void
+  const models = ModelsIndex.options.beforeLoad as () => void
+  const section = ModelsSection.options.beforeLoad as (args: {
+    params: { section: string }
+  }) => void
+  const denied = expect.objectContaining({
+    options: expect.objectContaining({ to: '/403' }),
+  })
+  for (const resource of [
+    'channel',
+    'user',
+    'subscription',
+    'model',
+    'vendor',
+    'deployment',
+  ]) {
+    useAuthStore.getState().auth.setUser({
+      id: 8,
+      username: 'delegated',
+      role: 5,
+      permissions: { admin_permissions: { [resource]: { read: true } } },
+    })
+    for (const [key, guard] of [
+      ['channel', channel],
+      ['user', users],
+      ['subscription', subscriptions],
+    ] as const) {
+      if (resource === key) expect(guard).not.toThrow()
+      else expect(guard).toThrow(denied)
+    }
+    const landing: Record<string, string> = {
+      model: 'metadata',
+      vendor: 'vendors',
+      deployment: 'deployments',
+    }
+    const allowed = landing[resource]
+    for (const name of ['metadata', 'vendors', 'deployments']) {
+      const open = () => section({ params: { section: name } })
+      if (name === allowed) expect(open).not.toThrow()
+      else expect(open).toThrow(denied)
+    }
+    if (allowed) {
+      expect(models).toThrow(
+        expect.objectContaining({
+          options: expect.objectContaining({
+            to: '/models/$section',
+            params: { section: allowed },
+          }),
+        })
+      )
+    } else expect(models).toThrow(denied)
+  }
+  useAuthStore.getState().auth.setUser({ id: 8, username: 'admin', role: 10 })
+  expect(channel).toThrow(denied)
+  useAuthStore.getState().auth.setUser({ id: 8, username: 'root', role: 100 })
+  for (const guard of [channel, users, subscriptions]) {
+    expect(guard).not.toThrow()
+  }
+  useUserPreviewStore
+    .getState()
+    .start('preview', 2_000_000_000, { id: 9, username: 'member' })
+  for (const guard of [channel, users, subscriptions, models]) {
+    expect(guard).toThrow(denied)
+  }
+})
+
+it.each([
+  { role: 5, write: false, operate: false, sensitive: false },
+  { role: 5, write: true, operate: false, sensitive: false },
+  { role: 5, write: false, operate: true, sensitive: false },
+  { role: 5, write: false, operate: false, sensitive: true },
+  { role: 100, write: true, operate: true, sensitive: true },
+])(
+  'channel actions follow grant: $role/$write/$operate/$sensitive',
+  async ({ role, write, operate, sensitive }) => {
+    useAuthStore.getState().auth.setUser({
+      id: 8,
+      username: 'manager',
+      role,
+      permissions:
+        role === 100
+          ? undefined
+          : {
+              admin_permissions: {
+                channel: {
+                  read: true,
+                  write,
+                  operate,
+                  sensitive_write: sensitive,
+                },
+              },
+            },
+    })
+    const user = userEvent.setup()
+    await renderChannelsPage(() => Promise.resolve())
+    const create = screen.getByRole('button', { name: /Create Channel/ })
+    if (sensitive) expect(create).toBeEnabled()
+    else expect(create).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    const actions = within(await screen.findByRole('menu'))
+    for (const [name, allowed] of [
+      ['Test All Channels', operate],
+      ['Update All Balances', operate],
+      ['Detect All Upstream Updates', operate],
+      ['Repair Channel Consistency', operate],
+      ['Apply All Upstream Updates', write],
+      ['Delete All Disabled', sensitive],
+    ] as const) {
+      const item = actions.getByRole('menuitem', { name })
+      if (allowed) expect(item).not.toHaveAttribute('aria-disabled', 'true')
+      else expect(item).toHaveAttribute('aria-disabled', 'true')
+    }
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Table view' }))
+    const row = within(await screen.findByRole('row', { name: /prod/ }))
+    for (const [name, allowed] of [
+      ['Edit', write],
+      ['Test Connection', operate],
+      ['Disable', operate],
+    ] as const) {
+      const btn = row.getByRole('button', { name })
+      if (allowed) expect(btn).toBeEnabled()
+      else expect(btn).toBeDisabled()
+    }
+    await user.click(row.getByRole('button', { name: 'Open menu' }))
+    const menu = within(await screen.findByRole('menu'))
+    expect(
+      menu.getByRole('menuitem', { name: 'Usage report' })
+    ).not.toHaveAttribute('aria-disabled', 'true')
+    expect(
+      menu.getByRole('menuitem', { name: 'Error Records' })
+    ).not.toHaveAttribute('aria-disabled', 'true')
+  }
+)

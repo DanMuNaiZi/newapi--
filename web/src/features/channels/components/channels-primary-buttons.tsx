@@ -53,13 +53,8 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { NodeSyncIndicator } from '@/features/system-info/components/node-sync-indicator'
-import {
-  ADMIN_PERMISSION_ACTIONS,
-  ADMIN_PERMISSION_RESOURCES,
-  hasPermission,
-} from '@/lib/admin-permissions'
-import { useAuthStore } from '@/stores/auth-store'
 
+import { useChannelManagementAccess } from '../hooks/use-channel-management-access'
 import {
   handleDeleteAllDisabled,
   handleFixAbilities,
@@ -91,12 +86,8 @@ export function ChannelsPrimaryButtons() {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [showConsistencyDialog, setShowConsistencyDialog] = useState(false)
   const [isRepairingConsistency, setIsRepairingConsistency] = useState(false)
-  const currentUser = useAuthStore((s) => s.auth.user)
-  const canEditSensitive = hasPermission(
-    currentUser,
-    ADMIN_PERMISSION_RESOURCES.CHANNEL,
-    ADMIN_PERMISSION_ACTIONS.SENSITIVE_WRITE
-  )
+  const { canWrite, canOperate, canEditSensitive } =
+    useChannelManagementAccess()
 
   const handleTagModeToggle = (checked: boolean) => {
     localStorage.setItem('enable-tag-mode', String(checked))
@@ -124,6 +115,7 @@ export function ChannelsPrimaryButtons() {
             </Label>
             <Switch
               id='channel-batch-mode'
+              disabled={!canWrite && !canOperate && !canEditSensitive}
               size='sm'
               checked={batchMode}
               onCheckedChange={handleBatchModeToggle}
@@ -194,6 +186,7 @@ export function ChannelsPrimaryButtons() {
             {/* Mobile-only: toggle switches */}
             <DropdownMenuCheckboxItem
               className='sm:hidden'
+              disabled={!canWrite && !canOperate && !canEditSensitive}
               checked={batchMode}
               onCheckedChange={handleBatchModeToggle}
             >
@@ -213,6 +206,7 @@ export function ChannelsPrimaryButtons() {
             <DropdownMenuSeparator className='sm:hidden' />
 
             <DropdownMenuItem
+              disabled={!canOperate}
               onClick={() => {
                 handleTestAllChannels(queryClient)
               }}
@@ -224,6 +218,7 @@ export function ChannelsPrimaryButtons() {
             </DropdownMenuItem>
 
             <DropdownMenuItem
+              disabled={!canOperate}
               onClick={() => {
                 handleUpdateAllBalances(queryClient)
               }}
@@ -238,7 +233,7 @@ export function ChannelsPrimaryButtons() {
 
             <DropdownMenuItem
               onClick={() => upstream.detectAllUpdates()}
-              disabled={upstream.detectAllLoading}
+              disabled={!canOperate || upstream.detectAllLoading}
             >
               {t('Detect All Upstream Updates')}
               <DropdownMenuShortcut>
@@ -248,7 +243,7 @@ export function ChannelsPrimaryButtons() {
 
             <DropdownMenuItem
               onClick={() => upstream.applyAllUpdates()}
-              disabled={upstream.applyAllLoading}
+              disabled={!canWrite || upstream.applyAllLoading}
             >
               {t('Apply All Upstream Updates')}
               <DropdownMenuShortcut>
@@ -259,6 +254,7 @@ export function ChannelsPrimaryButtons() {
             <DropdownMenuSeparator />
 
             <DropdownMenuItem
+              disabled={!canOperate}
               onSelect={(e) => {
                 e.preventDefault()
                 setShowConsistencyDialog(true)
@@ -291,7 +287,7 @@ export function ChannelsPrimaryButtons() {
       </div>
 
       <ConfirmDialog
-        open={showDeleteDialog}
+        open={canEditSensitive && showDeleteDialog}
         onOpenChange={setShowDeleteDialog}
         title={t('Delete All Disabled Channels?')}
         desc={t(
@@ -309,7 +305,7 @@ export function ChannelsPrimaryButtons() {
       />
 
       <ConfirmDialog
-        open={showConsistencyDialog}
+        open={canOperate && showConsistencyDialog}
         onOpenChange={setShowConsistencyDialog}
         title={t('Repair channel consistency?')}
         desc={t(
@@ -318,6 +314,7 @@ export function ChannelsPrimaryButtons() {
         confirmText={t('Repair')}
         isLoading={isRepairingConsistency}
         handleConfirm={async () => {
+          if (!canOperate) return
           setIsRepairingConsistency(true)
           try {
             await handleFixAbilities(queryClient, (_result) => {

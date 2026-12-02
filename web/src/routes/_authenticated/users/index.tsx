@@ -19,9 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import z from 'zod'
 
+import { ManagedResourcePage } from '@/components/managed-resource-page'
 import { Users } from '@/features/users'
-import { ROLE } from '@/lib/roles'
-import { useAuthStore } from '@/stores/auth-store'
+import { getManagedAdminUser } from '@/hooks/use-managed-admin-user'
+import { hasPermission } from '@/lib/admin-permissions'
 
 const usersSearchSchema = z.object({
   page: z.number().optional().catch(1),
@@ -40,14 +41,14 @@ const usersSearchSchema = z.object({
 
 export const Route = createFileRoute('/_authenticated/users/')({
   beforeLoad: () => {
-    const { auth } = useAuthStore.getState()
-
-    if (!auth.user || auth.user.role < ROLE.ADMIN) {
-      throw redirect({
-        to: '/403',
-      })
+    if (!hasPermission(getManagedAdminUser(), 'user', 'read')) {
+      throw redirect({ to: '/403' })
     }
   },
   validateSearch: usersSearchSchema,
-  component: Users,
+  component: () => (
+    <ManagedResourcePage resource='user'>
+      <Users />
+    </ManagedResourcePage>
+  ),
 })

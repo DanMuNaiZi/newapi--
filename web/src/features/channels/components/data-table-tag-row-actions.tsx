@@ -34,6 +34,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 
+import { useChannelManagementAccess } from '../hooks/use-channel-management-access'
 import { handleEnableTagChannels, handleDisableTagChannels } from '../lib'
 import type { Channel } from '../types'
 import { useChannels } from './channels-provider'
@@ -44,6 +45,7 @@ interface DataTableTagRowActionsProps {
 
 export function DataTableTagRowActions({ row }: DataTableTagRowActionsProps) {
   const { t } = useTranslation()
+  const { canWrite, canOperate } = useChannelManagementAccess()
   const tag = row.original.tag
   const { setOpen, setCurrentTag } = useChannels()
   const queryClient = useQueryClient()
@@ -76,6 +78,7 @@ export function DataTableTagRowActions({ row }: DataTableTagRowActionsProps) {
             <Button
               variant='ghost'
               size='icon-sm'
+              disabled={!canWrite}
               onClick={handleEditTag}
               aria-label={t('Edit Tag')}
             />
@@ -88,7 +91,7 @@ export function DataTableTagRowActions({ row }: DataTableTagRowActionsProps) {
 
       <DataTableRowActionMenu ariaLabel={t('Open menu')}>
         {/* Batch Edit */}
-        <DropdownMenuItem onClick={handleBatchEdit}>
+        <DropdownMenuItem disabled={!canWrite} onClick={handleBatchEdit}>
           {t('Batch Edit')}
           <DropdownMenuShortcut>
             <Pencil size={16} />
@@ -98,7 +101,7 @@ export function DataTableTagRowActions({ row }: DataTableTagRowActionsProps) {
         <DropdownMenuSeparator />
 
         {/* Enable All */}
-        <DropdownMenuItem onClick={handleEnableAll}>
+        <DropdownMenuItem disabled={!canOperate} onClick={handleEnableAll}>
           {t('Enable All')}
           <DropdownMenuShortcut>
             <Power size={16} />
@@ -106,7 +109,7 @@ export function DataTableTagRowActions({ row }: DataTableTagRowActionsProps) {
         </DropdownMenuItem>
 
         {/* Disable All */}
-        <DropdownMenuItem onClick={handleDisableAll}>
+        <DropdownMenuItem disabled={!canOperate} onClick={handleDisableAll}>
           {t('Disable All')}
           <DropdownMenuShortcut>
             <PowerOff size={16} />

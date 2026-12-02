@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQueryClient } from '@tanstack/react-query'
-import { getRouteApi, useNavigate } from '@tanstack/react-router'
+import { getRouteApi, Navigate, useNavigate } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,6 +25,8 @@ import { useTranslation } from 'react-i18next'
 import { SectionPageLayout } from '@/components/layout'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useManagedAdminUser } from '@/hooks/use-managed-admin-user'
+import { hasPermission } from '@/lib/admin-permissions'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { listDeployments } from './api'
@@ -38,10 +40,10 @@ import { ModelsTable } from './components/models-table'
 import { VendorsTable } from './components/vendors-table'
 import { useModelDeploymentSettings } from './hooks/use-model-deployment-settings'
 import { deploymentsQueryKeys } from './lib'
+import { getReadableModelSections } from './lib/section-access'
 import {
   type ModelsSectionId,
   MODELS_DEFAULT_SECTION,
-  MODELS_SECTION_IDS,
 } from './section-registry'
 
 const route = getRouteApi('/_authenticated/models/$section')
@@ -62,6 +64,8 @@ const SECTION_META: Record<
 }
 
 function ModelsContent() {
+  const user = useManagedAdminUser()
+  const allowedSections = getReadableModelSections(user)
   const { t } = useTranslation()
   const navigate = useNavigate({ from: '/models/$section' })
   const { tabCategory, setTabCategory, setOpen, setCurrentVendor } = useModels()
@@ -90,6 +94,10 @@ function ModelsContent() {
     [navigate]
   )
 
+  if (!allowedSections.includes(activeSection)) {
+    return <Navigate to='/403' replace />
+  }
+
   const meta = SECTION_META[activeSection] ?? SECTION_META.metadata
 
   let actions = <ModelsPrimaryButtons />
@@ -98,6 +106,7 @@ function ModelsContent() {
     actions = (
       <Button
         size='sm'
+        disabled={!hasPermission(user, 'vendor', 'write')}
         onClick={() => {
           setCurrentVendor(null)
           setOpen('create-vendor')
@@ -110,7 +119,11 @@ function ModelsContent() {
     content = <VendorsTable />
   } else if (activeSection === 'deployments') {
     actions = (
-      <Button onClick={() => setCreateDeploymentOpen(true)} size='sm'>
+      <Button
+        disabled={!hasPermission(user, 'deployment', 'write')}
+        onClick={() => setCreateDeploymentOpen(true)}
+        size='sm'
+      >
         <Plus className='size-4' />
         {t('Create deployment')}
       </Button>
@@ -130,7 +143,7 @@ function ModelsContent() {
           <div className='flex h-full min-h-0 flex-col gap-4'>
             <Tabs value={activeSection} onValueChange={handleSectionChange}>
               <TabsList className='max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto'>
-                {MODELS_SECTION_IDS.map((section) => (
+                {allowedSections.map((section) => (
                   <TabsTrigger key={section} value={section}>
                     {t(SECTION_META[section].tabKey)}
                   </TabsTrigger>
@@ -144,7 +157,9 @@ function ModelsContent() {
 
       <ModelsDialogs />
       <CreateDeploymentDrawer
-        open={createDeploymentOpen}
+        open={
+          hasPermission(user, 'deployment', 'write') && createDeploymentOpen
+        }
         onOpenChange={setCreateDeploymentOpen}
       />
     </>
@@ -152,6 +167,8 @@ function ModelsContent() {
 }
 
 function DeploymentsSection() {
+  const user = useManagedAdminUser()
+  const canTestConnection = hasPermission(user, 'deployment', 'operate')
   const queryClient = useQueryClient()
   const {
     loading: deploymentLoading,
@@ -161,7 +178,7 @@ function DeploymentsSection() {
     connectionOk,
     connectionError,
     testConnection,
-  } = useModelDeploymentSettings()
+  } = useModelDeploymentSettings(canTestConnection)
 
   // Prefetch deployments list while connection check is in progress.
   useEffect(() => {
@@ -182,8 +199,8 @@ function DeploymentsSection() {
       loadingPhase={loadingPhase}
       isEnabled={isIoNetEnabled}
       connectionLoading={connectionLoading}
-      connectionOk={connectionOk}
-      connectionError={connectionError}
+      connectionOk={canTestConnection ? connectionOk : null}
+      connectionError={canTestConnection ? connectionError : null}
       onRetry={testConnection}
     >
       <DeploymentsTable />

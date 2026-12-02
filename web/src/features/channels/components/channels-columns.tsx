@@ -46,7 +46,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { getManagedAdminUser } from '@/hooks/use-managed-admin-user'
 import { toIntlLocale } from '@/i18n/languages'
+import { hasPermission } from '@/lib/admin-permissions'
 import {
   formatCurrencyFromUSD,
   formatQuotaWithCurrency,
@@ -67,6 +69,7 @@ import {
   CHANNEL_TYPE_VLLM,
   CHANNEL_TYPE_SGLANG,
 } from '../constants'
+import { useChannelManagementAccess } from '../hooks/use-channel-management-access'
 import {
   useChannelBalanceQueryable,
   useChannelModelFetchable,
@@ -130,9 +133,10 @@ function parseIonetMeta(otherInfo: string | null | undefined): null | {
  * Upstream update tags (+N / -N) shown on channel name for model-fetchable channels
  */
 function UpstreamUpdateTags({ channel }: { channel: Channel }) {
+  const { canWrite, canOperate } = useChannelManagementAccess()
   const { upstream, setCurrentRow } = useChannels()
   const modelFetchable = useChannelModelFetchable(channel)
-  if (!modelFetchable) {
+  if (!modelFetchable || (!canWrite && !canOperate)) {
     return null
   }
 
@@ -195,6 +199,8 @@ function UpstreamUpdateTags({ channel }: { channel: Channel }) {
  * Priority cell component with inline editing
  */
 function PriorityCell({ channel }: { channel: Channel }) {
+  const { canWrite } = useChannelManagementAccess()
+  if (!canWrite) return <span>{channel.priority ?? 0}</span>
   if (isTagAggregateRow(channel)) {
     return <TagPriorityCell channel={channel} />
   }
@@ -263,6 +269,7 @@ function ChannelFieldCell({
   const fieldUpdateScheduler = useMemo(
     () =>
       createChannelFieldUpdateScheduler((nextValue) => {
+        if (!hasPermission(getManagedAdminUser(), 'channel', 'write')) return
         void handleUpdateChannelField(channelId, field, nextValue, queryClient)
       }),
     [channelId, field, queryClient]
@@ -284,6 +291,8 @@ function ChannelFieldCell({
  * Weight cell component with inline editing
  */
 function WeightCell({ channel }: { channel: Channel }) {
+  const { canWrite } = useChannelManagementAccess()
+  if (!canWrite) return <span>{channel.weight ?? 0}</span>
   if (isTagAggregateRow(channel)) {
     return <TagWeightCell channel={channel} />
   }
@@ -348,6 +357,7 @@ const SENSITIVE_MASK = '••••'
  * Balance cell component with click to update
  */
 export function BalanceCell({ channel }: { channel: Channel }) {
+  const { canOperate } = useChannelManagementAccess()
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const layout = useContext(ChannelRowActionsLayoutContext)
@@ -482,7 +492,7 @@ export function BalanceCell({ channel }: { channel: Channel }) {
       setOpen('inference-status')
       return
     }
-    if (isUpdating) {
+    if (isUpdating || (channel.type !== 57 && !canOperate)) {
       return
     }
 
@@ -558,7 +568,9 @@ export function BalanceCell({ channel }: { channel: Channel }) {
     if (usedPercent >= 70) remainingBadgeVariant = 'warning'
     if (usedPercent >= 90) remainingBadgeVariant = 'danger'
   }
-  const balanceClickable = !isInferenceChannel && balanceQueryable
+  const balanceClickable =
+    !isInferenceChannel &&
+    (channel.type === 57 || (canOperate && balanceQueryable))
   const remainingBadge = (
     <StatusBadge
       label={remainingBadgeLabel}
@@ -625,6 +637,7 @@ export function BalanceCell({ channel }: { channel: Channel }) {
       </div>
 
       <CodexUsageDialog
+        canOperate={canOperate}
         open={codexUsageOpen}
         onOpenChange={setCodexUsageOpen}
         channelName={channel.name}
