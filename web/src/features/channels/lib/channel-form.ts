@@ -1034,7 +1034,7 @@ export function transformFormDataToCreatePayload(formData: ChannelFormValues): {
 
   // Clean up empty strings to null for optional fields
   Object.keys(channel).forEach((key) => {
-    if (channel[key as keyof typeof channel] === '') {
+    if (key !== 'icon' && channel[key as keyof typeof channel] === '') {
       ;(channel as Record<string, unknown>)[key] = null
     }
   })
