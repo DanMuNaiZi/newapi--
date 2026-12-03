@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - codex/canvas-account-04dfcbb7
 
 jobs:
   verification:
@@ -44,7 +45,7 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: |
-            ghcr.io/danmunaizi/newapi-custom:hide-model-test
+            ghcr.io/danmunaizi/newapi-custom:${{ github.ref == 'refs/heads/codex/canvas-account-04dfcbb7' && 'canvas-account' || 'hide-model-test' }}
             ghcr.io/danmunaizi/newapi-custom:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}

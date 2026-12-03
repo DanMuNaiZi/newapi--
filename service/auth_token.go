@@ -106,6 +106,9 @@ func ParseAccessToken(raw string) (AuthIdentity, error) {
 // relay-token authentication.
 func ParseDashboardAccessToken(raw string) (identity AuthIdentity, internal bool, err error) {
 	raw = strings.TrimSpace(raw)
+	if IsCanvasGrant(raw) {
+		return AuthIdentity{}, true, ErrAuthTokenInvalid
+	}
 	if raw == "" {
 		return AuthIdentity{}, false, nil
 	}

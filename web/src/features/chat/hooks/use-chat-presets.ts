@@ -67,6 +67,7 @@ function extractChats(status: SystemStatus | null): RawChatConfig {
 export function useChatPresets(): {
   chatPresets: ChatPreset[]
   serverAddress: string
+  canvasOrigin: unknown
 } {
   const { status } = useStatus()
 
@@ -80,5 +81,6 @@ export function useChatPresets(): {
   return {
     chatPresets,
     serverAddress,
+    canvasOrigin: status?.canvas_origin ?? status?.data?.canvas_origin,
   }
 }

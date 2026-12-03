@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { Loader2, MessageCircleWarning } from 'lucide-react'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -26,10 +26,19 @@ import { Button } from '@/components/ui/button'
 import { useActiveChatKey } from '@/features/chat/hooks/use-active-chat-key'
 import { useChatPresets } from '@/features/chat/hooks/use-chat-presets'
 import {
+  connectCanvasFrame,
+  hostedCanvasUrl,
+  type CanvasGrant,
+} from '@/features/chat/lib/canvas-bridge'
+import {
   chatLinkRequiresApiKey,
   resolveChatUrl,
 } from '@/features/chat/lib/chat-links'
+import { api } from '@/lib/api'
 import { getIframeSandbox } from '@/lib/iframe-sandbox'
+import { requireServerSuccess } from '@/lib/server-error-message'
+import { useAuthStore } from '@/stores/auth-store'
+import { useUserPreviewStore } from '@/stores/user-preview-store'
 
 export const Route = createFileRoute('/_authenticated/chat/$chatId')({
   loader: async ({ params }) => {
@@ -43,7 +52,11 @@ export const Route = createFileRoute('/_authenticated/chat/$chatId')({
 function ChatRouteComponent() {
   const { t } = useTranslation()
   const { chatId } = Route.useParams()
-  const { chatPresets, serverAddress } = useChatPresets()
+  const { chatPresets, serverAddress, canvasOrigin } = useChatPresets()
+  const frame = useRef<HTMLIFrameElement>(null)
+  const userId = useAuthStore((state) => state.auth.user?.id)
+  const sid = useAuthStore((state) => state.auth.session?.sid)
+  const preview = useUserPreviewStore((state) => Boolean(state.token))
   const preset = useMemo(() => {
     const index = Number(chatId)
     if (!Number.isInteger(index)) return undefined
@@ -51,11 +64,16 @@ function ChatRouteComponent() {
   }, [chatId, chatPresets])
 
   const isWebLink = preset?.type === 'web'
+  const hostedUrl = hostedCanvasUrl(
+    preset?.url ?? '',
+    canvasOrigin,
+    window.location.origin
+  )
 
   const requiresActiveKey = useMemo(() => {
-    if (!preset || !isWebLink) return false
+    if (!preset || !isWebLink || hostedUrl) return false
     return chatLinkRequiresApiKey(preset.url ?? '')
-  }, [isWebLink, preset])
+  }, [isWebLink, preset, hostedUrl])
 
   const {
     data: activeKey,
@@ -65,6 +83,7 @@ function ChatRouteComponent() {
   } = useActiveChatKey(Boolean(preset && requiresActiveKey))
 
   const iframeSrc = useMemo(() => {
+    if (hostedUrl) return hostedUrl
     if (!preset || !isWebLink) return ''
     if (requiresActiveKey && !activeKey) return ''
     return resolveChatUrl({
@@ -72,7 +91,38 @@ function ChatRouteComponent() {
       apiKey: requiresActiveKey ? activeKey : undefined,
       serverAddress,
     })
-  }, [activeKey, isWebLink, preset, requiresActiveKey, serverAddress])
+  }, [
+    activeKey,
+    hostedUrl,
+    isWebLink,
+    preset,
+    requiresActiveKey,
+    serverAddress,
+  ])
+
+  useEffect(() => {
+    const child = frame.current?.contentWindow
+    if (!child || !hostedUrl || !userId || !sid || preview) return
+    const currentActor = () => {
+      const { user, session } = useAuthStore.getState().auth
+      return user && session && !useUserPreviewStore.getState().token
+        ? { userId: user.id, sid: session.sid }
+        : null
+    }
+    return connectCanvasFrame(
+      child,
+      new URL(hostedUrl).origin,
+      { userId, sid },
+      currentActor,
+      async (signal) => {
+        const response = await api.post<{
+          success: boolean
+          data: CanvasGrant
+        }>('/api/user/canvas/grant', {}, { signal, skipErrorHandler: true })
+        return requireServerSuccess(response.data).data
+      }
+    )
+  }, [hostedUrl, userId, sid, preview])
 
   if (!preset) {
     return (
@@ -156,8 +206,13 @@ function ChatRouteComponent() {
 
   return (
     <iframe
+      ref={frame}
       src={iframeSrc}
-      key={iframeSrc}
+      key={
+        hostedUrl
+          ? JSON.stringify([hostedUrl, userId, sid, preview])
+          : iframeSrc
+      }
       className='h-full w-full border-0'
       allow='camera; microphone'
       sandbox={getIframeSandbox(

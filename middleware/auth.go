@@ -584,6 +584,13 @@ func TokenAuthReadOnly() func(c *gin.Context) {
 			key = strings.TrimSpace(key[7:])
 		}
 		key = strings.TrimPrefix(key, "sk-")
+		if service.IsCanvasGrant(key) {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+				"success": false,
+				"message": common.TranslateMessage(c, i18n.MsgTokenInvalid),
+			})
+			return
+		}
 		parts := strings.Split(key, "-")
 		key = parts[0]
 
@@ -649,49 +656,21 @@ func TokenAuthReadOnly() func(c *gin.Context) {
 
 func TokenAuth() func(c *gin.Context) {
 	return func(c *gin.Context) {
-		// 先检测是否为ws
-		applyWebSocketSubprotocolAuthorization(c.Request.Header)
-		// 检查path包含/v1/messages 或 /v1/models
-		if strings.Contains(c.Request.URL.Path, "/v1/messages") || strings.Contains(c.Request.URL.Path, "/v1/models") {
-			anthropicKey := c.Request.Header.Get("x-api-key")
-			if anthropicKey != "" {
-				c.Request.Header.Set("Authorization", "Bearer "+anthropicKey)
-			}
-		}
-		// gemini api 从query中获取key
-		if c.Request.URL.Path == "/v1/models" ||
-			strings.HasPrefix(c.Request.URL.Path, "/v1beta/models") ||
-			strings.HasPrefix(c.Request.URL.Path, "/v1beta/openai/models") ||
-			strings.HasPrefix(c.Request.URL.Path, "/v1/models/") {
-			skKey := c.Query("key")
-			if skKey != "" {
-				c.Request.Header.Set("Authorization", "Bearer "+skKey)
-			}
-			// 从x-goog-api-key header中获取key
-			xGoogKey := c.Request.Header.Get("x-goog-api-key")
-			if xGoogKey != "" {
-				c.Request.Header.Set("Authorization", "Bearer "+xGoogKey)
-			}
-		}
-		key := c.Request.Header.Get("Authorization")
-		parts := make([]string, 0)
-		if strings.HasPrefix(key, "Bearer ") || strings.HasPrefix(key, "bearer ") {
-			key = strings.TrimSpace(key[7:])
-		}
-		if key == "" || key == "midjourney-proxy" {
-			key = c.Request.Header.Get("mj-api-secret")
-			if strings.HasPrefix(key, "Bearer ") || strings.HasPrefix(key, "bearer ") {
-				key = strings.TrimSpace(key[7:])
-			}
-			key = strings.TrimPrefix(key, "sk-")
-			parts = strings.Split(key, "-")
-			key = parts[0]
+		var (
+			token *model.Token
+			parts []string
+			err   error
+		)
+		if grants := c.Request.Header.Values(canvasGrantHeader); len(grants) > 0 {
+			token, err = authenticateCanvasRelay(c, grants)
 		} else {
-			key = strings.TrimPrefix(key, "sk-")
-			parts = strings.Split(key, "-")
-			key = parts[0]
+			parts = relayTokenParts(c)
+			if service.IsCanvasGrant(parts[0]) {
+				err = model.ErrTokenInvalid
+			} else {
+				token, err = model.ValidateUserToken(parts[0])
+			}
 		}
-		token, err := model.ValidateUserToken(key)
 		if token != nil {
 			id := c.GetInt("id")
 			if id == 0 {
@@ -775,6 +754,36 @@ func TokenAuth() func(c *gin.Context) {
 		}
 		c.Next()
 	}
+}
+
+func relayTokenParts(c *gin.Context) []string {
+	applyWebSocketSubprotocolAuthorization(c.Request.Header)
+	path := c.Request.URL.Path
+	if strings.Contains(path, "/v1/messages") || strings.Contains(path, "/v1/models") {
+		if key := c.GetHeader("x-api-key"); key != "" {
+			c.Request.Header.Set("Authorization", "Bearer "+key)
+		}
+	}
+	if path == "/v1/models" || strings.HasPrefix(path, "/v1beta/models") ||
+		strings.HasPrefix(path, "/v1beta/openai/models") || strings.HasPrefix(path, "/v1/models/") {
+		if key := c.Query("key"); key != "" {
+			c.Request.Header.Set("Authorization", "Bearer "+key)
+		}
+		if key := c.GetHeader("x-goog-api-key"); key != "" {
+			c.Request.Header.Set("Authorization", "Bearer "+key)
+		}
+	}
+	key := c.GetHeader("Authorization")
+	if strings.HasPrefix(key, "Bearer ") || strings.HasPrefix(key, "bearer ") {
+		key = strings.TrimSpace(key[7:])
+	}
+	if key == "" || key == "midjourney-proxy" {
+		key = c.GetHeader("mj-api-secret")
+		if strings.HasPrefix(key, "Bearer ") || strings.HasPrefix(key, "bearer ") {
+			key = strings.TrimSpace(key[7:])
+		}
+	}
+	return strings.Split(strings.TrimPrefix(key, "sk-"), "-")
 }
 
 func applyWebSocketSubprotocolAuthorization(header http.Header) bool {

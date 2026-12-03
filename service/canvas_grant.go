@@ -1,0 +1,228 @@
+package service
+
+import (
+	"errors"
+	"net/netip"
+	"net/url"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/model"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
+)
+
+const (
+	canvasGrantUse    = "canvas_grant"
+	canvasGrantPrefix = canvasGrantUse + "_"
+	canvasGrantType   = "canvas-grant+jwt"
+	canvasGrantTTL    = 5 * time.Minute
+)
+
+var (
+	ErrCanvasUnavailable = errors.New("canvas integration is unavailable")
+	canvasDNSLabel       = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+)
+
+type CanvasGrant struct {
+	Token     string `json:"token,omitempty"`
+	UserID    int    `json:"user_id"`
+	Origin    string `json:"origin"`
+	ExpiresAt int64  `json:"expires_at"`
+}
+
+type canvasGrantClaims struct {
+	TokenID int `json:"model_token_id,omitempty"`
+	authClaims
+}
+
+func CanvasOrigin() string {
+	raw := strings.TrimSpace(os.Getenv("CANVAS_ORIGIN"))
+	origin, err := common.NormalizeOrigin(raw)
+	if err != nil || raw != origin {
+		return ""
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil {
+		return ""
+	}
+	if port := parsed.Port(); port != "" {
+		number, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || number == 0 || strconv.FormatUint(number, 10) != port {
+			return ""
+		}
+	}
+	host := parsed.Hostname()
+	ip, ipErr := netip.ParseAddr(host)
+	if ipErr == nil && (ip.Zone() != "" || ip.String() != host) {
+		return ""
+	}
+	if ipErr != nil {
+		if len(host) > 253 {
+			return ""
+		}
+		for label := range strings.SplitSeq(host, ".") {
+			if !canvasDNSLabel.MatchString(label) {
+				return ""
+			}
+		}
+		// Numeric final labels can be interpreted by browsers as IPv4 literals.
+		// Accept only the canonical netip spelling for numeric hosts.
+		lastLabel := host[strings.LastIndexByte(host, '.')+1:]
+		if _, err := strconv.ParseUint(lastLabel, 10, 64); err == nil {
+			return ""
+		}
+		if hex, ok := strings.CutPrefix(lastLabel, "0x"); ok {
+			if _, err := strconv.ParseUint(hex, 16, 64); err == nil || hex == "" {
+				return ""
+			}
+		}
+	}
+	if parsed.Scheme == "https" || (parsed.Scheme == "http" && (host == "localhost" || ip.IsLoopback())) {
+		return origin
+	}
+	return ""
+}
+
+func IsCanvasGrant(raw string) bool {
+	return strings.HasPrefix(raw, canvasGrantPrefix)
+}
+
+func IssueCanvasGrant(identity AuthIdentity) (CanvasGrant, error) {
+	origin := CanvasOrigin()
+	if origin == "" {
+		return CanvasGrant{}, ErrCanvasUnavailable
+	}
+	session, _, err := ValidateLoginSession(identity)
+	if err != nil {
+		return CanvasGrant{}, err
+	}
+
+	// Bind the newest usable personal model token at issuance. A workspace
+	// session without a model token still permits account-scoped canvas storage.
+	now := time.Now().Truncate(time.Second)
+	tokenID := 0
+	const pageSize = 100
+	for offset := 0; ; offset += pageSize {
+		tokens, err := model.GetAllUserTokens(identity.UserID, offset, pageSize)
+		if err != nil {
+			return CanvasGrant{}, err
+		}
+		for _, token := range tokens {
+			if token.Key != "" && token.Status == common.TokenStatusEnabled &&
+				(token.ExpiredTime == -1 || token.ExpiredTime >= now.Unix()) &&
+				(token.UnlimitedQuota || token.RemainQuota > 0) {
+				tokenID = token.Id
+				break
+			}
+		}
+		if tokenID > 0 || len(tokens) < pageSize {
+			break
+		}
+	}
+
+	expiresAt := min(now.Add(canvasGrantTTL).Unix(), session.ExpiresAt)
+	if expiresAt <= time.Now().Unix() {
+		return CanvasGrant{}, ErrAuthTokenExpired
+	}
+	claims := canvasGrantClaims{
+		TokenID: tokenID,
+		authClaims: authClaims{
+			TokenUse:        canvasGrantUse,
+			SessionID:       identity.SessionID,
+			UserAuthVersion: identity.UserAuthVersion,
+			SessionVersion:  identity.SessionVersion,
+			RegisteredClaims: jwt.RegisteredClaims{
+				Issuer:    authTokenIssuer,
+				Subject:   strconv.Itoa(identity.UserID),
+				Audience:  jwt.ClaimStrings{origin},
+				ExpiresAt: jwt.NewNumericDate(time.Unix(expiresAt, 0)),
+				NotBefore: jwt.NewNumericDate(now.Add(-5 * time.Second)),
+				IssuedAt:  jwt.NewNumericDate(now),
+				ID:        uuid.NewString(),
+			},
+		},
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	token.Header["typ"] = canvasGrantType
+	signed, err := token.SignedString(authSigningKey(canvasGrantUse))
+	if err != nil {
+		return CanvasGrant{}, err
+	}
+	return CanvasGrant{Token: canvasGrantPrefix + signed, UserID: identity.UserID, Origin: origin, ExpiresAt: expiresAt}, nil
+}
+
+func IntrospectCanvasGrant(raw string) (CanvasGrant, error) {
+	grant, _, err := validateCanvasGrant(raw)
+	return grant, err
+}
+
+func ResolveCanvasRelayToken(raw string) (*model.Token, error) {
+	grant, tokenID, err := validateCanvasGrant(raw)
+	if err != nil {
+		return nil, err
+	}
+	if tokenID == 0 {
+		return nil, model.ErrTokenNotProvided
+	}
+	boundToken, err := model.GetTokenByIds(tokenID, grant.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if boundToken.Status != common.TokenStatusEnabled ||
+		(boundToken.ExpiredTime != -1 && boundToken.ExpiredTime < time.Now().Unix()) {
+		return nil, model.ErrTokenInvalid
+	}
+	// Use the ordinary token validator for current status and balance, including
+	// quota held in Redis. Keep the independently checked ID and owner binding.
+	token, err := model.ValidateUserToken(boundToken.Key)
+	if err != nil {
+		return nil, err
+	}
+	if token.Id != tokenID || token.UserId != grant.UserID {
+		return nil, model.ErrTokenInvalid
+	}
+	return token, nil
+}
+
+func validateCanvasGrant(raw string) (CanvasGrant, int, error) {
+	origin := CanvasOrigin()
+	if origin == "" {
+		return CanvasGrant{}, 0, ErrCanvasUnavailable
+	}
+	signed, ok := strings.CutPrefix(raw, canvasGrantPrefix)
+	if !ok {
+		return CanvasGrant{}, 0, ErrAuthTokenInvalid
+	}
+	claims := &canvasGrantClaims{}
+	token, err := jwt.ParseWithClaims(signed, claims, func(token *jwt.Token) (any, error) {
+		if token.Header["typ"] != canvasGrantType {
+			return nil, ErrAuthTokenInvalid
+		}
+		return authSigningKey(canvasGrantUse), nil
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithIssuer(authTokenIssuer),
+		jwt.WithAudience(origin), jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithStrictDecoding())
+	if err != nil {
+		if errors.Is(err, jwt.ErrTokenExpired) {
+			return CanvasGrant{}, 0, ErrAuthTokenExpired
+		}
+		return CanvasGrant{}, 0, ErrAuthTokenInvalid
+	}
+	userID, err := strconv.Atoi(claims.Subject)
+	if err != nil || !token.Valid || userID <= 0 || claims.TokenUse != canvasGrantUse || claims.TokenID < 0 ||
+		len(claims.Audience) != 1 || claims.ID == "" || claims.IssuedAt == nil || claims.NotBefore == nil ||
+		claims.ExpiresAt.Sub(claims.IssuedAt.Time) > canvasGrantTTL ||
+		claims.SessionID == "" || claims.UserAuthVersion <= 0 || claims.SessionVersion <= 0 {
+		return CanvasGrant{}, 0, ErrAuthTokenInvalid
+	}
+	if _, _, err := ValidateLoginSession(AuthIdentity{
+		UserID: userID, SessionID: claims.SessionID, UserAuthVersion: claims.UserAuthVersion, SessionVersion: claims.SessionVersion,
+	}); err != nil {
+		return CanvasGrant{}, 0, err
+	}
+	return CanvasGrant{UserID: userID, Origin: origin, ExpiresAt: claims.ExpiresAt.Unix()}, claims.TokenID, nil
+}
