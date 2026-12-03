@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { assert, describe, expect, it, vi } from 'vitest'
 
 import { connectCanvasFrame, hostedCanvasUrl } from './canvas-bridge'
 
@@ -17,21 +17,22 @@ describe('account canvas frame', () => {
   it('opens only the configured external canvas without URL credentials', () => {
     expect(
       hostedCanvasUrl(
-        origin + '/canvas?apiKey={key}#secret',
+        `${origin}/canvas?apiKey={key}#secret`,
         origin,
         location.origin
       )
-    ).toBe(origin + '/canvas')
+    ).toBe(`${origin}/canvas`)
     expect(
-      hostedCanvasUrl(origin + '.evil.test/canvas', origin, location.origin)
+      hostedCanvasUrl(`${origin}.evil.test/canvas`, origin, location.origin)
     ).toBeNull()
-    expect(hostedCanvasUrl(origin + '/canvas', origin, origin)).toBeNull()
+    expect(hostedCanvasUrl(`${origin}/canvas`, origin, origin)).toBeNull()
   })
 
   it('grants only to this iframe and the server-verified audience', async () => {
     const frame = document.createElement('iframe')
     document.body.append(frame)
-    const child = frame.contentWindow!
+    const child = frame.contentWindow
+    assert(child, 'Mounted iframe must have a content window')
     const send = vi.spyOn(child, 'postMessage')
     const issue = vi.fn().mockResolvedValue(grant)
     const stop = connectCanvasFrame(child, origin, actor, () => actor, issue)
@@ -70,7 +71,8 @@ describe('account canvas frame', () => {
   it('discards a late grant after the browser account or session changes', async () => {
     const frame = document.createElement('iframe')
     document.body.append(frame)
-    const child = frame.contentWindow!
+    const child = frame.contentWindow
+    assert(child, 'Mounted iframe must have a content window')
     const send = vi.spyOn(child, 'postMessage')
     let current = actor
     let finish!: (value: typeof grant) => void

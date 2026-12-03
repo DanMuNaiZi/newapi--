@@ -46,7 +46,8 @@ func TestCanvasGrantSessionAndRelayBoundary(t *testing.T) {
 
 func exerciseCanvasGrant(t *testing.T) {
 	t.Helper()
-	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.AuditLog{}))
+	require.NoError(t, i18n.Init())
+	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.AuditLog{}, &model.Option{}))
 	db := model.DB
 	model.DB = model.DB.Begin()
 	model.LOG_DB = model.DB

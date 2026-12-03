@@ -13,8 +13,9 @@ export function hostedCanvasUrl(
   configured: unknown,
   host: string
 ) {
-  if (typeof configured !== 'string' || !configured || configured === host)
+  if (typeof configured !== 'string' || !configured || configured === host) {
     return null
+  }
   try {
     const url = new URL(template)
     if (url.origin !== configured || url.username || url.password) return null
@@ -24,13 +25,15 @@ export function hostedCanvasUrl(
         url.protocol === 'http:' &&
         ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
       )
-    )
+    ) {
       return null
+    }
     if (
       url.pathname !== '/canvas' &&
       !/^\/canvas\/[\w-]+\/?$/.test(url.pathname)
-    )
+    ) {
       return null
+    }
     return url.origin + url.pathname
   } catch {
     return null
@@ -57,14 +60,16 @@ export function connectCanvasFrame(
       event.source !== child ||
       event.origin !== origin ||
       event.data?.type !== 'newapi.canvas.ready'
-    )
+    ) {
       return
+    }
     const nonce = event.data.nonce
     if (
       typeof nonce !== 'string' ||
       !/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(nonce)
-    )
+    ) {
       return
+    }
     if (!sameSession()) {
       closeFrame()
       return
