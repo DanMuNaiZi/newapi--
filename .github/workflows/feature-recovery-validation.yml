@@ -77,7 +77,7 @@ jobs:
           TEST_MYSQL_DSN: root:recovery_fixture@tcp(127.0.0.1:3306)/canvas_ci?charset=utf8mb4&parseTime=True&loc=Local
           TEST_POSTGRES_DSN: postgres://newapi_audit:recovery_fixture@127.0.0.1:5432/canvas_ci?sslmode=disable
         run: |
-          docker exec ${{ job.services.mysql.id }} mysql -uroot -precovery_fixture -e 'CREATE DATABASE canvas_ci'
+          docker exec ${{ job.services.mysql.id }} mysql -uroot -precovery_fixture -e 'CREATE DATABASE canvas_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
           docker exec ${{ job.services.postgres.id }} createdb -U newapi_audit canvas_ci
           go test ./router -run '^TestCanvasGrantSessionAndRelayBoundary$' -v -count=1
       - name: Backend regression and database matrix
