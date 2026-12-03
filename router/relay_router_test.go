@@ -47,7 +47,7 @@ func TestCanvasGrantSessionAndRelayBoundary(t *testing.T) {
 func exerciseCanvasGrant(t *testing.T) {
 	t.Helper()
 	require.NoError(t, i18n.Init())
-	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.AuditLog{}, &model.Option{}))
+	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.UserAccessToken{}, &model.AuditLog{}, &model.Option{}))
 	db := model.DB
 	model.DB = model.DB.Begin()
 	model.LOG_DB = model.DB
@@ -59,11 +59,16 @@ func exerciseCanvasGrant(t *testing.T) {
 	})
 	const origin = "https://canvas.example.test"
 	t.Setenv("CANVAS_ORIGIN", origin)
-	pat := "canvas-test-dashboard-pat"
-	owner := model.User{Username: "canvas-owner", AffCode: "canvas-owner", Role: common.RoleRootUser, Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1, AccessToken: &pat}
+	owner := model.User{Username: "canvas-owner", AffCode: "canvas-owner", Role: common.RoleRootUser, Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1}
 	other := model.User{Username: "canvas-other", AffCode: "canvas-other", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1}
 	require.NoError(t, model.DB.Create(&owner).Error)
 	require.NoError(t, model.DB.Create(&other).Error)
+	suffix, err := common.GenerateRandomCharsKey(43)
+	require.NoError(t, err)
+	pat := model.AccessTokenPrefix + suffix
+	personalToken := model.UserAccessToken{Name: "canvas test", TokenHash: model.AccessTokenFingerprint(pat), TokenHint: model.AccessTokenHint(pat)}
+	require.NoError(t, personalToken.SetScopes([]string{"profile:read"}))
+	require.NoError(t, model.CreateUserAccessToken(owner.Id, &personalToken, service.AccessTokenMaxPerUser))
 	ownerKey := model.Token{UserId: owner.Id, Key: "canvastestownerkey", Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true}
 	otherKey := model.Token{UserId: other.Id, Key: "canvastestotherkey", Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true}
 	require.NoError(t, model.DB.Create(&otherKey).Error)
@@ -121,7 +126,9 @@ func exerciseCanvasGrant(t *testing.T) {
 		return result
 	}
 	assert.Equal(t, http.StatusUnauthorized, send(http.MethodPost, "/api/user/canvas/grant", "", "").Code)
-	assert.Equal(t, http.StatusUnauthorized, send(http.MethodPost, "/api/user/canvas/grant", pat, "").Code)
+	patResponse := send(http.MethodPost, "/api/user/canvas/grant", pat, "")
+	assert.Equal(t, http.StatusForbidden, patResponse.Code)
+	assert.Contains(t, patResponse.Body.String(), "AUTH_SESSION_REQUIRED")
 	assert.Equal(t, http.StatusUnauthorized, send(http.MethodPost, "/api/user/canvas/grant", ownerSession.AccessToken, "", "Authorization", "Bearer "+pat).Code)
 	preview, _, err := service.IssueUserPreviewToken(owner.Id, other.Id, time.Now())
 	require.NoError(t, err)
