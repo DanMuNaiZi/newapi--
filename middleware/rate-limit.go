@@ -187,6 +187,15 @@ func GlobalAPIRateLimit() func(c *gin.Context) {
 	return defNext
 }
 
+// Canvas verifies its session before every storage request. Account traffic
+// must not consume the dashboard's login and refresh budget for the same IP.
+func CanvasIntrospectionRateLimit() gin.HandlerFunc {
+	if common.GlobalApiRateLimitEnable {
+		return rateLimitFactory(common.GlobalApiRateLimitNum, common.GlobalApiRateLimitDuration, "canvas-introspect")
+	}
+	return defNext
+}
+
 func CriticalRateLimit() func(c *gin.Context) {
 	if common.CriticalRateLimitEnable {
 		return rateLimitFactory(common.CriticalRateLimitNum, common.CriticalRateLimitDuration, "CT")

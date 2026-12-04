@@ -102,14 +102,35 @@ export function connectCanvasFrame(
         },
         origin
       )
-    } catch {
-      if (!controller.signal.aborted) closeFrame()
+    } catch (error) {
+      if (controller.signal.aborted) return
+      const response = (
+        error as {
+          response?: { status?: number; headers?: Record<string, unknown> }
+        } | null
+      )?.response
+      if (
+        !sameSession() ||
+        response?.status === 401 ||
+        response?.status === 403
+      ) {
+        closeFrame()
+      } else {
+        child.postMessage(
+          {
+            type: 'newapi.canvas.busy',
+            nonce,
+            retryAfter: Number(response?.headers?.['retry-after']) || undefined,
+          },
+          origin
+        )
+      }
     }
   }
   window.addEventListener('message', onReady)
   return () => {
     controller.abort()
     window.removeEventListener('message', onReady)
-    closeFrame()
+    if (!sameSession()) closeFrame()
   }
 }

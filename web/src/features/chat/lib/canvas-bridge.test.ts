@@ -43,6 +43,20 @@ describe('account canvas frame', () => {
     ready(window, origin)
     ready(child, 'https://untrusted.example')
     expect(issue).not.toHaveBeenCalled()
+    issue.mockRejectedValueOnce({
+      response: { status: 429, headers: { 'retry-after': '2' } },
+    })
+    ready(child, origin)
+    await vi.waitFor(() =>
+      expect(send).toHaveBeenCalledWith(
+        { type: 'newapi.canvas.busy', nonce, retryAfter: 2 },
+        origin
+      )
+    )
+    expect(send).not.toHaveBeenCalledWith(
+      { type: 'newapi.canvas.logout' },
+      origin
+    )
     ready(child, origin)
     await vi.waitFor(() =>
       expect(send).toHaveBeenCalledWith(

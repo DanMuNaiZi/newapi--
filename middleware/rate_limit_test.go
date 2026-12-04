@@ -76,6 +76,26 @@ func TestRedisIPRateLimiterThresholdTTLAndNamespace(t *testing.T) {
 	assert.True(t, redisServer.Exists(legacyKey), "the v2 counter must not touch an old list key")
 }
 
+func TestCanvasIntrospectionHasAnIndependentIPBudget(t *testing.T) {
+	useRateLimitMiniRedis(t)
+	enabled, limit, duration := common.GlobalApiRateLimitEnable, common.GlobalApiRateLimitNum, common.GlobalApiRateLimitDuration
+	common.GlobalApiRateLimitEnable, common.GlobalApiRateLimitNum, common.GlobalApiRateLimitDuration = true, 1, 60
+	t.Cleanup(func() {
+		common.GlobalApiRateLimitEnable, common.GlobalApiRateLimitNum, common.GlobalApiRateLimitDuration = enabled, limit, duration
+	})
+	router := gin.New()
+	require.NoError(t, router.SetTrustedProxies(nil))
+	router.GET("/check", CanvasIntrospectionRateLimit(), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	router.GET("/dashboard", GlobalAPIRateLimit(), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	const client = "192.0.2.1:4321"
+	assert.Equal(t, http.StatusNoContent, performRateLimitRequest(router, "/check", client).Code)
+	limited := performRateLimitRequest(router, "/check", client)
+	assert.Equal(t, http.StatusTooManyRequests, limited.Code)
+	assert.Equal(t, "60", limited.Header().Get("Retry-After"))
+	assert.Equal(t, http.StatusNoContent, performRateLimitRequest(router, "/dashboard", client).Code)
+	assert.Equal(t, http.StatusNoContent, performRateLimitRequest(router, "/check", "192.0.2.2:4321").Code)
+}
+
 func TestRedisUserRateLimiterUsesSharedFixedWindow(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	redisServer, _ := useRateLimitMiniRedis(t)
