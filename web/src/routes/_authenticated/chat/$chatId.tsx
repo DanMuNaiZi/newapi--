@@ -23,9 +23,9 @@ import { useTranslation } from 'react-i18next'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { HostedCanvasSlot } from '@/features/chat/components/hosted-canvas-workspace'
 import { useActiveChatKey } from '@/features/chat/hooks/use-active-chat-key'
 import { useChatPresets } from '@/features/chat/hooks/use-chat-presets'
-import { HostedCanvasSlot } from '@/features/chat/components/hosted-canvas-workspace'
 import { hostedCanvasUrl } from '@/features/chat/lib/canvas-bridge'
 import {
   chatLinkRequiresApiKey,
@@ -91,17 +91,17 @@ function ChatRouteComponent() {
 
   if (!preset) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
-        <MessageCircleWarning className="text-muted-foreground h-12 w-12" />
-        <div className="space-y-1">
-          <h2 className="text-lg font-semibold">
+      <div className='flex h-full flex-col items-center justify-center gap-4 p-6 text-center'>
+        <MessageCircleWarning className='text-muted-foreground h-12 w-12' />
+        <div className='space-y-1'>
+          <h2 className='text-lg font-semibold'>
             {t('Chat preset not found')}
           </h2>
-          <p className="text-muted-foreground">
+          <p className='text-muted-foreground'>
             {t('The requested chat preset does not exist or has been removed.')}
           </p>
         </div>
-        <Button variant="outline" render={<Link to="/dashboard" />}>
+        <Button variant='outline' render={<Link to='/dashboard' />}>
           {t('Return to dashboard')}
         </Button>
       </div>
@@ -110,18 +110,18 @@ function ChatRouteComponent() {
 
   if (!isWebLink) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
-        <MessageCircleWarning className="text-muted-foreground h-12 w-12" />
-        <div className="space-y-1">
-          <h2 className="text-lg font-semibold">{t('Use sidebar shortcut')}</h2>
-          <p className="text-muted-foreground">
+      <div className='flex h-full flex-col items-center justify-center gap-4 p-6 text-center'>
+        <MessageCircleWarning className='text-muted-foreground h-12 w-12' />
+        <div className='space-y-1'>
+          <h2 className='text-lg font-semibold'>{t('Use sidebar shortcut')}</h2>
+          <p className='text-muted-foreground'>
             {preset.name}{' '}
             {t(
               'opens in an external client. Trigger it from the sidebar or API key actions to launch the configured application.'
             )}
           </p>
         </div>
-        <Button variant="outline" render={<Link to="/dashboard" />}>
+        <Button variant='outline' render={<Link to='/dashboard' />}>
           {t('Return to dashboard')}
         </Button>
       </div>
@@ -130,9 +130,9 @@ function ChatRouteComponent() {
 
   if (requiresActiveKey && isPending) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4">
-        <Loader2 className="text-muted-foreground h-8 w-8 animate-spin" />
-        <p className="text-muted-foreground text-sm">
+      <div className='flex h-full flex-col items-center justify-center gap-4'>
+        <Loader2 className='text-muted-foreground h-8 w-8 animate-spin' />
+        <p className='text-muted-foreground text-sm'>
           {t('Preparing your chat link…')}
         </p>
       </div>
@@ -145,8 +145,8 @@ function ChatRouteComponent() {
         ? error.message
         : 'Unable to generate chat link. Please check your API keys.'
     return (
-      <div className="flex h-full flex-col items-center justify-center p-6">
-        <Alert variant="destructive" className="max-w-xl">
+      <div className='flex h-full flex-col items-center justify-center p-6'>
+        <Alert variant='destructive' className='max-w-xl'>
           <AlertTitle>{t('Unable to open chat')}</AlertTitle>
           <AlertDescription>{message}</AlertDescription>
         </Alert>
@@ -156,8 +156,8 @@ function ChatRouteComponent() {
 
   if (!requiresActiveKey && !iframeSrc) {
     return (
-      <div className="flex h-full flex-col items-center justify-center p-6">
-        <Alert variant="destructive" className="max-w-xl">
+      <div className='flex h-full flex-col items-center justify-center p-6'>
+        <Alert variant='destructive' className='max-w-xl'>
           <AlertTitle>{t('Unable to open chat')}</AlertTitle>
           <AlertDescription>
             {t(
@@ -179,8 +179,8 @@ function ChatRouteComponent() {
     <iframe
       src={iframeSrc}
       key={iframeSrc}
-      className="h-full w-full border-0"
-      allow="camera; microphone"
+      className='h-full w-full border-0'
+      allow='camera; microphone'
       sandbox={getIframeSandbox(
         iframeSrc,
         window.location.origin,

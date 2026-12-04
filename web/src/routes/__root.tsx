@@ -101,11 +101,11 @@ function RootComponent() {
       <HostedCanvasProvider>
         <Outlet />
       </HostedCanvasProvider>
-      <Toaster closeButton duration={5000} position="top-center" richColors />
+      <Toaster closeButton duration={5000} position='top-center' richColors />
       {import.meta.env.MODE === 'development' && (
         <>
-          <ReactQueryDevtools buttonPosition="bottom-left" />
-          <TanStackRouterDevtools position="bottom-right" />
+          <ReactQueryDevtools buttonPosition='bottom-left' />
+          <TanStackRouterDevtools position='bottom-right' />
         </>
       )}
     </ThemeCustomizationProvider>

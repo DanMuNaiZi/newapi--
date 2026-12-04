@@ -40,7 +40,7 @@ function signIn(id: number, sid: string) {
 const view = (chat: boolean) => (
   <HostedCanvasProvider>
     {chat ? (
-      <HostedCanvasSlot src={src} title="Chat preset: Canvas" />
+      <HostedCanvasSlot src={src} title='Chat preset: Canvas' />
     ) : (
       <main>usage</main>
     )}

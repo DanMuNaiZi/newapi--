@@ -54,7 +54,7 @@ export function HostedCanvasSlot({
       return attach(ref.current, src, title, userId, sid)
     }
   }, [attach, src, title, userId, sid, preview])
-  return <div ref={ref} className="h-full min-h-0 w-full flex-1" />
+  return <div ref={ref} className='h-full min-h-0 w-full flex-1' />
 }
 
 export function HostedCanvasProvider({ children }: { children: ReactNode }) {
@@ -156,9 +156,9 @@ function HostedCanvasFrame({ workspace }: { workspace: Workspace }) {
       title={title}
       hidden={!anchor}
       tabIndex={anchor ? 0 : -1}
-      className="fixed z-[1] border-0"
-      allow="camera; microphone"
-      referrerPolicy="no-referrer"
+      className='fixed z-[1] border-0'
+      allow='camera; microphone'
+      referrerPolicy='no-referrer'
       sandbox={getIframeSandbox(
         src,
         location.origin,
