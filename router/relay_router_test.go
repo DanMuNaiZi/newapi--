@@ -47,7 +47,7 @@ func TestCanvasGrantSessionAndRelayBoundary(t *testing.T) {
 func exerciseCanvasGrant(t *testing.T) {
 	t.Helper()
 	require.NoError(t, i18n.Init())
-	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.UserAccessToken{}, &model.AuditLog{}, &model.Option{}))
+	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.UserAccessToken{}, &model.AuditLog{}, &model.Option{}, &model.Channel{}))
 	db := model.DB
 	model.DB = model.DB.Begin()
 	model.LOG_DB = model.DB
@@ -154,7 +154,9 @@ func exerciseCanvasGrant(t *testing.T) {
 
 	noModel := issue().Data.Token
 	require.NoError(t, model.DB.Create(&ownerKey).Error)
-	require.NoError(t, model.DB.Create(&model.Ability{Group: "default", Model: "gpt-4o", ChannelId: 31237, Enabled: true}).Error)
+	channel := model.Channel{Name: "canvas-gateway", Type: 1, Key: "fixture", Status: common.ChannelStatusEnabled, Group: "default", Models: "gpt-4o"}
+	require.NoError(t, model.DB.Create(&channel).Error)
+	require.NoError(t, model.DB.Create(&model.Ability{Group: "default", Model: "gpt-4o", ChannelId: channel.Id, Enabled: true}).Error)
 	emptyGroup := model.Token{UserId: owner.Id, Key: "canvasemptygroupkey", Group: "canvas-empty", Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true}
 	require.NoError(t, model.DB.Create(&emptyGroup).Error)
 	limited := model.Token{UserId: owner.Id, Key: "canvaslimitedkey", Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true, ModelLimitsEnabled: true, ModelLimits: "unavailable-model"}
