@@ -1,5 +1,5 @@
 import { act, cleanup, render } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuthStore } from '@/stores/auth-store'
 import { useUserPreviewStore } from '@/stores/user-preview-store'
@@ -79,8 +79,8 @@ describe('hosted canvas navigation', () => {
     const mounted = render(view(false))
     expect(mounted.container.querySelector('iframe')).toBeNull()
     mounted.rerender(view(true))
-    const frame = mounted.container.querySelector('iframe')!
-    expect(frame).toBeTruthy()
+    const frame = mounted.container.querySelector('iframe')
+    assert(frame)
     const child = frame.contentWindow
     await act(async () => {
       window.dispatchEvent(
@@ -110,14 +110,16 @@ describe('hosted canvas navigation', () => {
   })
   it('discards the retained workbench on preview or sign-out', () => {
     const mounted = render(view(true))
-    const first = mounted.container.querySelector('iframe')!
+    const first = mounted.container.querySelector('iframe')
+    assert(first)
     mounted.rerender(view(false))
     act(() => useUserPreviewStore.setState({ token: 'preview' }))
     expect(first.isConnected).toBe(false)
     act(() => useUserPreviewStore.setState({ token: null }))
     expect(mounted.container.querySelector('iframe')).toBeNull()
     mounted.rerender(view(true))
-    const second = mounted.container.querySelector('iframe')!
+    const second = mounted.container.querySelector('iframe')
+    assert(second)
     expect(second).not.toBe(first)
     act(() => useAuthStore.getState().auth.reset())
     expect(second.isConnected).toBe(false)

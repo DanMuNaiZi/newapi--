@@ -169,10 +169,11 @@ function ChatRouteComponent() {
     )
   }
 
-  if (hostedUrl)
+  if (hostedUrl) {
     return (
       <HostedCanvasSlot src={hostedUrl} title={`Chat preset: ${preset.name}`} />
     )
+  }
 
   return (
     <iframe

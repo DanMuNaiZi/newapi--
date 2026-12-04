@@ -50,8 +50,9 @@ export function HostedCanvasSlot({
   const sid = useAuthStore((s) => s.auth.session?.sid)
   const preview = useUserPreviewStore((s) => Boolean(s.token))
   useLayoutEffect(() => {
-    if (ref.current && attach && userId && sid && !preview)
+    if (ref.current && attach && userId && sid && !preview) {
       return attach(ref.current, src, title, userId, sid)
+    }
   }, [attach, src, title, userId, sid, preview])
   return <div ref={ref} className="h-full min-h-0 w-full flex-1" />
 }
@@ -128,10 +129,10 @@ function HostedCanvasFrame({ workspace }: { workspace: Workspace }) {
     const position = () => {
       const rect = bounds.getBoundingClientRect()
       Object.assign(element.style, {
-        top: rect.top + 'px',
-        left: rect.left + 'px',
-        width: rect.width + 'px',
-        height: rect.height + 'px',
+        top: `${rect.top}px`,
+        left: `${rect.left}px`,
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
       })
     }
     position()
