@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )
@@ -92,37 +95,99 @@ func IsCanvasGrant(raw string) bool {
 	return strings.HasPrefix(raw, canvasGrantPrefix)
 }
 
-func IssueCanvasGrant(identity AuthIdentity) (CanvasGrant, error) {
+// canvasModelTokenID chooses one personal credential at grant issuance. A model
+// request can never switch to another credential when the bound one is denied.
+func canvasModelTokenID(user *model.UserBase, clientIP net.IP, modelIsPriced func(string) bool, now int64) (int, error) {
+	usableGroups := GetUserUsableGroups(user.Group)
+	if user.Group == PublicPoolGroup && !GetPublicPoolStatus().Available {
+		return 0, nil
+	}
+	acceptUnpriced := operation_setting.SelfUseModeEnabled || user.GetSetting().AcceptUnsetRatioModel
+	groupModels := make(map[string][]string)
+	fallbackID := 0
+	const pageSize = 100
+	for offset := 0; ; offset += pageSize {
+		tokens, err := model.GetAllUserTokens(user.Id, offset, pageSize)
+		if err != nil {
+			return 0, err
+		}
+		for _, token := range tokens {
+			if token.Key == "" || token.Status != common.TokenStatusEnabled ||
+				(token.ExpiredTime != -1 && token.ExpiredTime < now) || (!token.UnlimitedQuota && token.RemainQuota <= 0) {
+				continue
+			}
+			if ips := token.GetIpLimits(); len(ips) > 0 && (clientIP == nil || !common.IsIpInCIDRList(clientIP, ips)) {
+				continue
+			}
+			ownGroup := token.Group == "" || token.Group == user.Group
+			if !ownGroup && fallbackID != 0 {
+				continue
+			}
+			if token.Group != "" {
+				if _, allowed := usableGroups[token.Group]; !allowed || (token.Group != "auto" && !ratio_setting.ContainsGroupRatio(token.Group)) {
+					continue
+				}
+			}
+			groups := []string{user.Group}
+			switch token.Group {
+			case "":
+			case "auto":
+				if token.AutoGroups == "" {
+					groups = GetUserAutoGroup(user.Group)
+				} else {
+					configured, err := token.GetAutoGroups()
+					if err != nil {
+						continue
+					}
+					groups = FilterUserTokenAutoGroups(user.Group, configured)
+				}
+			default:
+				groups[0] = token.Group
+			}
+			var limits map[string]bool
+			if token.ModelLimitsEnabled {
+				limits = token.GetModelLimitsMap()
+			}
+			for _, group := range groups {
+				models, loaded := groupModels[group]
+				if !loaded {
+					models = model.GetGroupEnabledModels(group)
+					groupModels[group] = models
+				}
+				for _, name := range models {
+					if TokenAllowsModelName(name, limits) && (acceptUnpriced || modelIsPriced(name)) {
+						if ownGroup {
+							return token.Id, nil
+						}
+						fallbackID = token.Id
+						break
+					}
+				}
+				if !ownGroup && fallbackID != 0 {
+					break
+				}
+			}
+		}
+		if len(tokens) < pageSize {
+			return fallbackID, nil
+		}
+	}
+}
+
+func IssueCanvasGrant(identity AuthIdentity, clientIP net.IP, modelIsPriced func(string) bool) (CanvasGrant, error) {
 	origin := CanvasOrigin()
 	if origin == "" {
 		return CanvasGrant{}, ErrCanvasUnavailable
 	}
-	session, _, err := ValidateLoginSession(identity)
+	session, user, err := ValidateLoginSession(identity)
 	if err != nil {
 		return CanvasGrant{}, err
 	}
 
-	// Bind the newest usable personal model token at issuance. A workspace
-	// session without a model token still permits account-scoped canvas storage.
 	now := time.Now().Truncate(time.Second)
-	tokenID := 0
-	const pageSize = 100
-	for offset := 0; ; offset += pageSize {
-		tokens, err := model.GetAllUserTokens(identity.UserID, offset, pageSize)
-		if err != nil {
-			return CanvasGrant{}, err
-		}
-		for _, token := range tokens {
-			if token.Key != "" && token.Status == common.TokenStatusEnabled &&
-				(token.ExpiredTime == -1 || token.ExpiredTime >= now.Unix()) &&
-				(token.UnlimitedQuota || token.RemainQuota > 0) {
-				tokenID = token.Id
-				break
-			}
-		}
-		if tokenID > 0 || len(tokens) < pageSize {
-			break
-		}
+	tokenID, err := canvasModelTokenID(user, clientIP, modelIsPriced, now.Unix())
+	if err != nil {
+		return CanvasGrant{}, err
 	}
 
 	expiresAt := min(now.Add(canvasGrantTTL).Unix(), session.ExpiresAt)

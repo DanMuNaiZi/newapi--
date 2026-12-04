@@ -132,6 +132,11 @@ func GetGroupsEnabledModels(groups []string) []string {
 	return models
 }
 
+// A nil allowlist means unrestricted. An explicitly empty allowlist exposes no models.
+func TokenAllowsModelName(name string, limits map[string]bool) bool {
+	return limits == nil || limits[name] || limits[ratio_setting.RoutingMatchModelName(name)]
+}
+
 // GetUserGroupRatio 获取用户使用某个分组的倍率
 // userGroup 用户分组
 // group 需要获取倍率的分组

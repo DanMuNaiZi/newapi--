@@ -60,6 +60,7 @@ func exerciseCanvasGrant(t *testing.T) {
 	const origin = "https://canvas.example.test"
 	t.Setenv("CANVAS_ORIGIN", origin)
 	owner := model.User{Username: "canvas-owner", AffCode: "canvas-owner", Role: common.RoleRootUser, Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1}
+	owner.Setting = `{"accept_unset_model_ratio_model":true}`
 	other := model.User{Username: "canvas-other", AffCode: "canvas-other", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1}
 	require.NoError(t, model.DB.Create(&owner).Error)
 	require.NoError(t, model.DB.Create(&other).Error)
@@ -153,12 +154,20 @@ func exerciseCanvasGrant(t *testing.T) {
 
 	noModel := issue().Data.Token
 	require.NoError(t, model.DB.Create(&ownerKey).Error)
+	require.NoError(t, model.DB.Create(&model.Ability{Group: "default", Model: "gpt-4o", ChannelId: 31237, Enabled: true}).Error)
+	emptyGroup := model.Token{UserId: owner.Id, Key: "canvasemptygroupkey", Group: "canvas-empty", Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true}
+	require.NoError(t, model.DB.Create(&emptyGroup).Error)
+	limited := model.Token{UserId: owner.Id, Key: "canvaslimitedkey", Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true, ModelLimitsEnabled: true, ModelLimits: "unavailable-model"}
+	require.NoError(t, model.DB.Create(&limited).Error)
 	disabled := model.Token{UserId: owner.Id, Key: "canvastestdisabledkey", Status: common.TokenStatusDisabled, ExpiredTime: -1, UnlimitedQuota: true}
 	require.NoError(t, model.DB.Create(&disabled).Error)
 	assert.Equal(t, http.StatusUnauthorized, send(http.MethodGet, "/v1/models", "", noModel).Code)
 
 	issued := issue()
 	grant := issued.Data.Token
+	modelList := send(http.MethodGet, "/v1/models", "", grant)
+	require.Equal(t, http.StatusOK, modelList.Code)
+	assert.Contains(t, modelList.Body.String(), `"id":"gpt-4o"`)
 	introspection := send(http.MethodPost, "/api/canvas/introspect", grant, "")
 	require.Equal(t, http.StatusOK, introspection.Code, introspection.Body.String())
 	assert.Contains(t, introspection.Header().Get("Cache-Control"), "no-store")
