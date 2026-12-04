@@ -18,27 +18,20 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { Loader2, MessageCircleWarning } from 'lucide-react'
-import { useEffect, useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useActiveChatKey } from '@/features/chat/hooks/use-active-chat-key'
 import { useChatPresets } from '@/features/chat/hooks/use-chat-presets'
-import {
-  connectCanvasFrame,
-  hostedCanvasUrl,
-  type CanvasGrant,
-} from '@/features/chat/lib/canvas-bridge'
+import { HostedCanvasSlot } from '@/features/chat/components/hosted-canvas-workspace'
+import { hostedCanvasUrl } from '@/features/chat/lib/canvas-bridge'
 import {
   chatLinkRequiresApiKey,
   resolveChatUrl,
 } from '@/features/chat/lib/chat-links'
-import { api } from '@/lib/api'
 import { getIframeSandbox } from '@/lib/iframe-sandbox'
-import { requireServerSuccess } from '@/lib/server-error-message'
-import { useAuthStore } from '@/stores/auth-store'
-import { useUserPreviewStore } from '@/stores/user-preview-store'
 
 export const Route = createFileRoute('/_authenticated/chat/$chatId')({
   loader: async ({ params }) => {
@@ -53,10 +46,6 @@ function ChatRouteComponent() {
   const { t } = useTranslation()
   const { chatId } = Route.useParams()
   const { chatPresets, serverAddress, canvasOrigin } = useChatPresets()
-  const frame = useRef<HTMLIFrameElement>(null)
-  const userId = useAuthStore((state) => state.auth.user?.id)
-  const sid = useAuthStore((state) => state.auth.session?.sid)
-  const preview = useUserPreviewStore((state) => Boolean(state.token))
   const preset = useMemo(() => {
     const index = Number(chatId)
     if (!Number.isInteger(index)) return undefined
@@ -100,43 +89,19 @@ function ChatRouteComponent() {
     serverAddress,
   ])
 
-  useEffect(() => {
-    const child = frame.current?.contentWindow
-    if (!child || !hostedUrl || !userId || !sid || preview) return
-    const currentActor = () => {
-      const { user, session } = useAuthStore.getState().auth
-      return user && session && !useUserPreviewStore.getState().token
-        ? { userId: user.id, sid: session.sid }
-        : null
-    }
-    return connectCanvasFrame(
-      child,
-      new URL(hostedUrl).origin,
-      { userId, sid },
-      currentActor,
-      async (signal) => {
-        const response = await api.post<{
-          success: boolean
-          data: CanvasGrant
-        }>('/api/user/canvas/grant', {}, { signal, skipErrorHandler: true })
-        return requireServerSuccess(response.data).data
-      }
-    )
-  }, [hostedUrl, userId, sid, preview])
-
   if (!preset) {
     return (
-      <div className='flex h-full flex-col items-center justify-center gap-4 p-6 text-center'>
-        <MessageCircleWarning className='text-muted-foreground h-12 w-12' />
-        <div className='space-y-1'>
-          <h2 className='text-lg font-semibold'>
+      <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+        <MessageCircleWarning className="text-muted-foreground h-12 w-12" />
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold">
             {t('Chat preset not found')}
           </h2>
-          <p className='text-muted-foreground'>
+          <p className="text-muted-foreground">
             {t('The requested chat preset does not exist or has been removed.')}
           </p>
         </div>
-        <Button variant='outline' render={<Link to='/dashboard' />}>
+        <Button variant="outline" render={<Link to="/dashboard" />}>
           {t('Return to dashboard')}
         </Button>
       </div>
@@ -145,18 +110,18 @@ function ChatRouteComponent() {
 
   if (!isWebLink) {
     return (
-      <div className='flex h-full flex-col items-center justify-center gap-4 p-6 text-center'>
-        <MessageCircleWarning className='text-muted-foreground h-12 w-12' />
-        <div className='space-y-1'>
-          <h2 className='text-lg font-semibold'>{t('Use sidebar shortcut')}</h2>
-          <p className='text-muted-foreground'>
+      <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+        <MessageCircleWarning className="text-muted-foreground h-12 w-12" />
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold">{t('Use sidebar shortcut')}</h2>
+          <p className="text-muted-foreground">
             {preset.name}{' '}
             {t(
               'opens in an external client. Trigger it from the sidebar or API key actions to launch the configured application.'
             )}
           </p>
         </div>
-        <Button variant='outline' render={<Link to='/dashboard' />}>
+        <Button variant="outline" render={<Link to="/dashboard" />}>
           {t('Return to dashboard')}
         </Button>
       </div>
@@ -165,9 +130,9 @@ function ChatRouteComponent() {
 
   if (requiresActiveKey && isPending) {
     return (
-      <div className='flex h-full flex-col items-center justify-center gap-4'>
-        <Loader2 className='text-muted-foreground h-8 w-8 animate-spin' />
-        <p className='text-muted-foreground text-sm'>
+      <div className="flex h-full flex-col items-center justify-center gap-4">
+        <Loader2 className="text-muted-foreground h-8 w-8 animate-spin" />
+        <p className="text-muted-foreground text-sm">
           {t('Preparing your chat link…')}
         </p>
       </div>
@@ -180,8 +145,8 @@ function ChatRouteComponent() {
         ? error.message
         : 'Unable to generate chat link. Please check your API keys.'
     return (
-      <div className='flex h-full flex-col items-center justify-center p-6'>
-        <Alert variant='destructive' className='max-w-xl'>
+      <div className="flex h-full flex-col items-center justify-center p-6">
+        <Alert variant="destructive" className="max-w-xl">
           <AlertTitle>{t('Unable to open chat')}</AlertTitle>
           <AlertDescription>{message}</AlertDescription>
         </Alert>
@@ -191,8 +156,8 @@ function ChatRouteComponent() {
 
   if (!requiresActiveKey && !iframeSrc) {
     return (
-      <div className='flex h-full flex-col items-center justify-center p-6'>
-        <Alert variant='destructive' className='max-w-xl'>
+      <div className="flex h-full flex-col items-center justify-center p-6">
+        <Alert variant="destructive" className="max-w-xl">
           <AlertTitle>{t('Unable to open chat')}</AlertTitle>
           <AlertDescription>
             {t(
@@ -204,17 +169,17 @@ function ChatRouteComponent() {
     )
   }
 
+  if (hostedUrl)
+    return (
+      <HostedCanvasSlot src={hostedUrl} title={`Chat preset: ${preset.name}`} />
+    )
+
   return (
     <iframe
-      ref={frame}
       src={iframeSrc}
-      key={
-        hostedUrl
-          ? JSON.stringify([hostedUrl, userId, sid, preview])
-          : iframeSrc
-      }
-      className='h-full w-full border-0'
-      allow='camera; microphone'
+      key={iframeSrc}
+      className="h-full w-full border-0"
+      allow="camera; microphone"
       sandbox={getIframeSandbox(
         iframeSrc,
         window.location.origin,

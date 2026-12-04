@@ -32,6 +32,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { UserPreviewBanner } from '@/components/user-preview-banner'
 import { ThemeCustomizationProvider } from '@/context/theme-customization-provider'
 import { saveAffiliateCode } from '@/features/auth/lib/storage'
+import { HostedCanvasProvider } from '@/features/chat/components/hosted-canvas-workspace'
 import { GeneralError } from '@/features/errors/general-error'
 import { NotFoundError } from '@/features/errors/not-found-error'
 import { getSetupStatus } from '@/features/setup/api'
@@ -97,12 +98,14 @@ function RootComponent() {
     <ThemeCustomizationProvider>
       <NavigationProgress />
       <UserPreviewBanner />
-      <Outlet />
-      <Toaster closeButton duration={5000} position='top-center' richColors />
+      <HostedCanvasProvider>
+        <Outlet />
+      </HostedCanvasProvider>
+      <Toaster closeButton duration={5000} position="top-center" richColors />
       {import.meta.env.MODE === 'development' && (
         <>
-          <ReactQueryDevtools buttonPosition='bottom-left' />
-          <TanStackRouterDevtools position='bottom-right' />
+          <ReactQueryDevtools buttonPosition="bottom-left" />
+          <TanStackRouterDevtools position="bottom-right" />
         </>
       )}
     </ThemeCustomizationProvider>
