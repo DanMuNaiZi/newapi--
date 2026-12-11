@@ -61,6 +61,12 @@ var accessTokenExemptRoutes = []string{
 
 	// The canvas backend presents its own short-lived grant here.
 	"POST /api/canvas/introspect",
+	"POST /api/canvas/internal/boards",
+	"GET /api/canvas/internal/boards/:id/generations",
+	"GET /api/canvas/internal/boards/:id/generations/:requestId",
+	"GET /api/canvas/internal/boards/:id/models",
+	"POST /api/canvas/internal/boards/:id/images/generations",
+	"POST /api/canvas/internal/boards/:id/images/edits",
 
 	// Payment callbacks.
 	"POST /api/stripe/webhook",
