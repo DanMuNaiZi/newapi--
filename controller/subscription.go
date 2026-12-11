@@ -179,6 +179,16 @@ func AdminCreateSubscriptionPlan(c *gin.Context) {
 		return
 	}
 	req.Plan.Id = 0
+	req.Plan.NormalizeDefaults()
+	if req.Plan.UsageType != model.SubscriptionTypeStandard && req.Plan.UsageType != model.SubscriptionTypeCanvas {
+		common.ApiErrorT(c, "Invalid subscription type")
+		return
+	}
+	if req.Plan.UsageType == model.SubscriptionTypeCanvas {
+		req.Plan.UpgradeGroup = ""
+		req.Plan.DowngradeGroup = ""
+		req.Plan.AllowWalletOverflow = common.GetPointer(false)
+	}
 	if strings.TrimSpace(req.Plan.Title) == "" {
 		common.ApiErrorT(c, "Subscription plan title cannot be empty")
 		return
@@ -195,12 +205,6 @@ func AdminCreateSubscriptionPlan(c *gin.Context) {
 		req.Plan.Currency = "USD"
 	}
 	req.Plan.Currency = "USD"
-	if req.Plan.AllowBalancePay == nil {
-		req.Plan.AllowBalancePay = common.GetPointer(true)
-	}
-	if req.Plan.AllowWalletOverflow == nil {
-		req.Plan.AllowWalletOverflow = common.GetPointer(true)
-	}
 	if req.Plan.DurationUnit == "" {
 		req.Plan.DurationUnit = model.SubscriptionDurationMonth
 	}
@@ -318,6 +322,18 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 	}
 
 	err := model.DB.Transaction(func(tx *gorm.DB) error {
+		var existing model.SubscriptionPlan
+		if err := tx.Select("usage_type").First(&existing, id).Error; err != nil {
+			return err
+		}
+		if req.Plan.UsageType != "" && req.Plan.UsageType != existing.UsageType {
+			return common.NewMessage("Subscription type cannot change after creation")
+		}
+		if existing.UsageType == model.SubscriptionTypeCanvas {
+			req.Plan.UpgradeGroup = ""
+			req.Plan.DowngradeGroup = ""
+			req.Plan.AllowWalletOverflow = common.GetPointer(false)
+		}
 		// update plan (allow zero values updates with map)
 		updateMap := map[string]any{
 			"title":                      req.Plan.Title,
@@ -569,7 +585,7 @@ func AdminInvalidateUserSubscription(c *gin.Context) {
 	subscriptionChangeSuccess(c, msg)
 }
 
-// AdminDeleteUserSubscription hard-deletes a user subscription.
+// AdminDeleteUserSubscription removes the subscription from active use and user listings.
 func AdminDeleteUserSubscription(c *gin.Context) {
 	subId, _ := strconv.Atoi(c.Param("id"))
 	if subId <= 0 {

@@ -1,13 +1,16 @@
 package router
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,10 +21,14 @@ import (
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/plugins"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/config"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func TestCanvasGrantSessionAndRelayBoundary(t *testing.T) {
@@ -423,4 +430,254 @@ func setupRelayRouterTestDBWithDSN(t *testing.T, dsn string) {
 			require.NoError(t, os.Unsetenv("SQL_DSN"))
 		}
 	})
+}
+
+func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *testing.T) {
+	setupRelayRouterTestDB(t)
+	require.NoError(t, i18n.Init())
+	ratio_setting.InitRatioSettings()
+	prices := ratio_setting.ModelPrice2JSONString()
+	defer func() { require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(prices)) }()
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"board-fixture-image":0.01,"board-fixture-chat":0.02,"gpt-image-canvas-legacy":0.01}`))
+	savedBilling := map[string]string{}
+	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
+		if strings.HasPrefix(key, "billing_setting.") {
+			savedBilling[key] = value
+		}
+		return nil
+	}))
+	t.Cleanup(func() { require.NoError(t, config.GlobalConfig.LoadFromDB(savedBilling)) })
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		"billing_setting.billing_mode": `{"gpt-image-canvas-expression":"tiered_expr"}`,
+		"billing_setting.billing_expr": `{"gpt-image-canvas-expression":"tier(\"image\", fixed(0.02)) * image_count"}`,
+	}))
+	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.UserAccessToken{}, &model.AuditLog{}, &model.Log{},
+		&model.Channel{}, &model.Model{}, &model.CanvasBoard{}, &model.CanvasBoardMember{}, &model.CanvasBoardGrant{}, &model.CanvasGeneration{},
+		&model.SubscriptionPlan{}, &model.UserSubscription{}, &model.SubscriptionPreConsumeRecord{}))
+	require.NoError(t, model.DB.Create(&model.Model{ModelName: "board-fixture-image", Endpoints: `["image-generation"]`}).Error)
+	service.InitHttpClient()
+	const site = "https://canvas.example.test"
+	const internal = "local-fixture-canvas-secret-1234567890123456"
+	t.Setenv("CANVAS_ORIGIN", site)
+	t.Setenv("CANVAS_INTERNAL_SECRET", internal)
+	owner := model.User{Username: "canvas-board-owner", AffCode: "canvas-board-owner", Group: "default", Role: common.RoleRootUser, Status: common.UserStatusEnabled, AuthVersion: 1}
+	actor := model.User{Username: "canvas-board-editor", AffCode: "canvas-board-editor", Group: "default", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, AuthVersion: 1, Quota: 999_999, Setting: "{\"billing_preference\":\"wallet_first\"}"}
+	for _, user := range []*model.User{&owner, &actor} {
+		require.NoError(t, model.DB.Create(user).Error)
+	}
+	token := model.Token{UserId: actor.Id, Name: "canvas-editor", Key: "canvasboardtokenlocalfixture", Status: common.TokenStatusExhausted, ExpiredTime: -1}
+	require.NoError(t, model.DB.Create(&token).Error)
+	boardResult, err := model.ApplyCanvasBoardAction(owner.Id, true, model.CanvasBoardAction{Action: "create", SourceProjectId: "board-source", Title: "Test"})
+	require.NoError(t, err)
+	board := boardResult.(model.CanvasBoardView)
+	_, err = model.ApplyCanvasBoardAction(owner.Id, true, model.CanvasBoardAction{Action: "activate", Id: board.Id})
+	require.NoError(t, err)
+	_, err = model.ApplyCanvasBoardAction(owner.Id, true, model.CanvasBoardAction{Action: "member.put", Id: board.Id, SubjectKind: "group", Subject: "default", Role: "editor"})
+	require.NoError(t, err)
+	_, err = model.ApplyCanvasBoardAction(owner.Id, true, model.CanvasBoardAction{Action: "grant.put", Id: board.Id, UserId: actor.Id, Limit: 5000, ExpiresAt: time.Now().Unix() + 3600})
+	require.NoError(t, err)
+	_, err = model.ApplyCanvasBoardAction(owner.Id, true, model.CanvasBoardAction{Action: "billing.set", Id: board.Id, Enabled: common.GetPointer(true)})
+	require.NoError(t, err)
+	plan := model.SubscriptionPlan{Title: "Test package", UsageType: model.SubscriptionTypeCanvas, DurationUnit: "month", DurationValue: 1, TotalAmount: 20_000}
+	require.NoError(t, model.DB.Create(&plan).Error)
+	var sub *model.UserSubscription
+	require.NoError(t, model.DB.Transaction(func(tx *gorm.DB) error {
+		var err error
+		sub, err = model.CreateUserSubscriptionFromPlanTx(tx, actor.Id, &plan, "admin")
+		return err
+	}))
+	var providerCalls atomic.Int32
+	var providerStatus atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v1/images/generations", r.URL.Path)
+		assert.Empty(t, r.Header.Get("X-Canvas-Internal-Secret"))
+		assert.Empty(t, r.Header.Get("X-Canvas-Payment-Confirmation"))
+		providerCalls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		if status := providerStatus.Load(); status != 0 {
+			w.WriteHeader(int(status))
+			_, _ = w.Write([]byte(`{"error":{"message":"fixture upstream refused the request"}}`))
+			return
+		}
+		_, _ = w.Write([]byte("{\"data\":[{\"url\":\"https://images.example.test/img.png\"}]}"))
+	}))
+	t.Cleanup(upstream.Close)
+	url := upstream.URL
+	channel := model.Channel{Name: "board-img", Type: 1, Key: "local-upstream", Status: common.ChannelStatusEnabled, Group: "default",
+		Models: "board-fixture-image,board-fixture-chat,gpt-image-canvas-legacy,gpt-image-canvas-expression,gpt-image-2", BaseURL: &url}
+	require.NoError(t, channel.Insert())
+	engine := gin.New()
+	engine.Use(middleware.RequestId())
+	SetApiRouter(engine)
+	issueGrant := func(userID int) string {
+		session, err := service.CreateLoginSession(userID, "password", "127.0.0.1", "fixture")
+		require.NoError(t, err)
+		rr := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/user/canvas/grant", nil)
+		req.Header.Set("Authorization", "Bearer "+session.AccessToken)
+		engine.ServeHTTP(rr, req)
+		require.Equal(t, 200, rr.Code, rr.Body.String())
+		var grant struct{ Data service.CanvasGrant }
+		require.NoError(t, common.Unmarshal(rr.Body.Bytes(), &grant))
+		require.NotEmpty(t, grant.Data.Token)
+		return grant.Data.Token
+	}
+	grant := issueGrant(actor.Id)
+	modelsRequest := httptest.NewRequest(http.MethodGet, "/api/canvas/internal/boards/"+board.Id+"/models", nil)
+	modelsRequest.Header.Set("Authorization", "Bearer "+grant)
+	modelsRequest.Header.Set("X-Canvas-Internal-Secret", internal)
+	modelsResponse := httptest.NewRecorder()
+	engine.ServeHTTP(modelsResponse, modelsRequest)
+	require.Equal(t, http.StatusOK, modelsResponse.Code, modelsResponse.Body.String())
+	assert.Contains(t, modelsResponse.Body.String(), `"id":"board-fixture-image"`)
+	assert.Contains(t, modelsResponse.Body.String(), `"id":"gpt-image-canvas-legacy"`)
+	assert.NotContains(t, modelsResponse.Body.String(), `"id":"board-fixture-chat"`)
+	assert.NotContains(t, modelsResponse.Body.String(), `"id":"gpt-image-canvas-expression"`)
+	assert.NotContains(t, modelsResponse.Body.String(), `"id":"gpt-image-2"`)
+	chatToken := model.Token{UserId: actor.Id, Name: "canvas-chat-only", Key: "canvaschatonlytokenlocalfixture", Status: common.TokenStatusEnabled,
+		ExpiredTime: -1, UnlimitedQuota: true, ModelLimitsEnabled: true, ModelLimits: "board-fixture-chat"}
+	require.NoError(t, model.DB.Create(&chatToken).Error)
+	grant = issueGrant(actor.Id)
+	ordinaryToken, err := service.ResolveCanvasRelayToken(grant)
+	require.NoError(t, err)
+	assert.Equal(t, chatToken.Id, ordinaryToken.Id)
+	modelsRequest.Header.Set("Authorization", "Bearer "+grant)
+	modelsResponse = httptest.NewRecorder()
+	engine.ServeHTTP(modelsResponse, modelsRequest)
+	require.Equal(t, http.StatusOK, modelsResponse.Code, modelsResponse.Body.String())
+	require.Contains(t, modelsResponse.Body.String(), `"id":"board-fixture-image"`, "a newer chat-only token must not hide the user's image models from a shared board")
+	request := func(grant, secret, id, confirmation, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/canvas/internal/boards/"+board.Id+"/images/generations", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+grant)
+		req.Header.Set("X-Canvas-Internal-Secret", secret)
+		req.Header.Set("Idempotency-Key", id)
+		if confirmation != "" {
+			req.Header.Set("X-Canvas-Payment-Confirmation", confirmation)
+		}
+		out := httptest.NewRecorder()
+		engine.ServeHTTP(out, req)
+		return out
+	}
+	const body = `{"model":"board-fixture-image","prompt":"fixture"}`
+	send := func(id, confirmation string) *httptest.ResponseRecorder {
+		return request(grant, internal, id, confirmation, body)
+	}
+	first := uuid.NewString()
+	assert.Equal(t, http.StatusNotFound, request(grant, "", first, "", body).Code)
+	for _, unsupported := range []string{"board-fixture-chat", "gpt-image-canvas-expression"} {
+		out := request(grant, internal, uuid.NewString(), "", fmt.Sprintf(`{"model":%q,"prompt":"fixture"}`, unsupported))
+		assert.Equal(t, http.StatusBadRequest, out.Code, out.Body.String())
+	}
+	require.Zero(t, providerCalls.Load())
+	for range 2 {
+		out := send(first, "")
+		require.Equal(t, 200, out.Code, out.Body.String())
+		require.Contains(t, out.Body.String(), "img.png")
+	}
+	require.EqualValues(t, 1, providerCalls.Load())
+	require.NoError(t, model.DB.First(sub, sub.Id).Error)
+	assert.EqualValues(t, 5000, sub.AmountUsed)
+	balance, err := model.GetUserQuota(actor.Id, true)
+	require.NoError(t, err)
+	assert.Equal(t, actor.Quota, balance)
+	var current model.Token
+	require.NoError(t, model.DB.First(&current, token.Id).Error)
+	assert.Equal(t, token.RemainQuota, current.RemainQuota)
+	second := uuid.NewString()
+	out := send(second, "")
+	require.Equal(t, 402, out.Code, out.Body.String())
+	assert.EqualValues(t, 1, providerCalls.Load())
+	var quote struct{ Error service.CanvasPaymentQuote }
+	require.NoError(t, common.Unmarshal(out.Body.Bytes(), &quote))
+	assert.Equal(t, "wallet", quote.Error.Source)
+	assert.EqualValues(t, 5000, quote.Error.MaxQuota)
+	require.Equal(t, http.StatusConflict, request(grant, internal, second, quote.Error.Confirmation, `{"model":"board-fixture-image","prompt":"changed"}`).Code)
+	otherSession := issueGrant(actor.Id)
+	out = request(otherSession, internal, second, quote.Error.Confirmation, body)
+	require.Equal(t, http.StatusPaymentRequired, out.Code, out.Body.String())
+	assert.EqualValues(t, 1, providerCalls.Load())
+	grant = otherSession
+	require.NoError(t, common.Unmarshal(out.Body.Bytes(), &quote))
+	out = send(second, quote.Error.Confirmation)
+	require.Equal(t, 200, out.Code, out.Body.String())
+	assert.EqualValues(t, 2, providerCalls.Load())
+	balance, err = model.GetUserQuota(actor.Id, true)
+	require.NoError(t, err)
+	assert.Equal(t, actor.Quota-5000, balance)
+	assert.Equal(t, 200, send(second, quote.Error.Confirmation).Code)
+	assert.EqualValues(t, 2, providerCalls.Load())
+	require.NoError(t, model.DB.First(&current, token.Id).Error)
+	assert.Equal(t, token.RemainQuota, current.RemainQuota)
+	assert.Equal(t, token.UsedQuota, current.UsedQuota)
+	var payer model.User
+	require.NoError(t, model.DB.First(&payer, actor.Id).Error)
+	assert.Equal(t, actor.UsedQuota, payer.UsedQuota)
+	assert.Equal(t, actor.RequestCount, payer.RequestCount)
+	providerStatus.Store(http.StatusBadRequest)
+	walletDeclined := uuid.NewString()
+	out = send(walletDeclined, "")
+	require.Equal(t, http.StatusPaymentRequired, out.Code, out.Body.String())
+	require.NoError(t, common.Unmarshal(out.Body.Bytes(), &quote))
+	require.GreaterOrEqual(t, send(walletDeclined, quote.Error.Confirmation).Code, 400)
+	balance, err = model.GetUserQuota(actor.Id, true)
+	require.NoError(t, err)
+	assert.Equal(t, actor.Quota-5000, balance)
+	walletRow, err := model.CanvasGenerationByKey(model.DB, model.CanvasGeneration{BoardId: board.Id, ActorId: actor.Id, RequestId: walletDeclined}, false)
+	require.NoError(t, err)
+	assert.Equal(t, model.CanvasGenerationReleased, walletRow.Status)
+	_, err = model.ApplyCanvasBoardAction(owner.Id, true, model.CanvasBoardAction{Action: "grant.put", Id: board.Id, UserId: actor.Id, Limit: 10_000, ExpiresAt: time.Now().Unix() + 3600})
+	require.NoError(t, err)
+	providerStatus.Store(http.StatusBadRequest)
+	declined := uuid.NewString()
+	out = send(declined, "")
+	require.GreaterOrEqual(t, out.Code, 400, out.Body.String())
+	require.NoError(t, model.DB.First(sub, sub.Id).Error)
+	assert.EqualValues(t, 5000, sub.AmountUsed)
+	declinedRow, err := model.CanvasGenerationByKey(model.DB, model.CanvasGeneration{BoardId: board.Id, ActorId: actor.Id, RequestId: declined}, false)
+	require.NoError(t, err)
+	assert.Equal(t, model.CanvasGenerationReleased, declinedRow.Status)
+	providerStatus.Store(http.StatusInternalServerError)
+	uncertain := uuid.NewString()
+	assert.GreaterOrEqual(t, send(uncertain, "").Code, 400)
+	assert.Equal(t, http.StatusConflict, send(uncertain, "").Code)
+	uncertainRow, err := model.CanvasGenerationByKey(model.DB, model.CanvasGeneration{BoardId: board.Id, ActorId: actor.Id, RequestId: uncertain}, false)
+	require.NoError(t, err)
+	assert.Equal(t, model.CanvasGenerationReview, uncertainRow.Status)
+	require.NoError(t, model.DB.First(sub, sub.Id).Error)
+	assert.EqualValues(t, 10_000, sub.AmountUsed)
+	assert.EqualValues(t, 5, providerCalls.Load())
+	ownerGrant := issueGrant(owner.Id)
+	resolve := func(credential, id, resolution string) *httptest.ResponseRecorder {
+		payload, err := common.Marshal(model.CanvasBoardAction{Action: "generation.resolve", Id: board.Id, UserId: actor.Id, RequestId: id, Resolution: resolution})
+		require.NoError(t, err)
+		req := httptest.NewRequest(http.MethodPost, "/api/canvas/internal/boards", bytes.NewReader(payload))
+		req.Header.Set("Authorization", "Bearer "+credential)
+		req.Header.Set("X-Canvas-Internal-Secret", internal)
+		out := httptest.NewRecorder()
+		engine.ServeHTTP(out, req)
+		return out
+	}
+	require.Equal(t, http.StatusNotFound, resolve(grant, uncertain, "release").Code)
+	out = resolve(ownerGrant, uncertain, "release")
+	require.Equal(t, http.StatusOK, out.Code, out.Body.String())
+	assert.Equal(t, http.StatusConflict, resolve(ownerGrant, uncertain, "release").Code)
+	require.NoError(t, model.DB.First(sub, sub.Id).Error)
+	assert.EqualValues(t, 5000, sub.AmountUsed)
+	billableUncertain := uuid.NewString()
+	assert.GreaterOrEqual(t, send(billableUncertain, "").Code, 400)
+	out = resolve(ownerGrant, billableUncertain, "charge")
+	require.Equal(t, http.StatusOK, out.Code, out.Body.String())
+	assert.Equal(t, http.StatusConflict, send(billableUncertain, "").Code)
+	chargedRow, err := model.CanvasGenerationByKey(model.DB, model.CanvasGeneration{BoardId: board.Id, ActorId: actor.Id, RequestId: billableUncertain}, false)
+	require.NoError(t, err)
+	assert.Equal(t, model.CanvasGenerationSettled, chargedRow.Status)
+	assert.EqualValues(t, 5000, chargedRow.Quota)
+	assert.Empty(t, chargedRow.Result)
+	_, err = model.ApplyCanvasBoardAction(owner.Id, true, model.CanvasBoardAction{Action: "member.put", Id: board.Id, SubjectKind: "user", Subject: strconv.Itoa(actor.Id), Role: "viewer"})
+	require.NoError(t, err)
+	_, err = model.ApplyCanvasBoardAction(actor.Id, true, model.CanvasBoardAction{Action: "billing.set", Id: board.Id, Enabled: common.GetPointer(false)})
+	assert.ErrorIs(t, err, model.ErrCanvasBoardDenied)
+	assert.Equal(t, http.StatusNotFound, send(uuid.NewString(), "").Code)
+	assert.EqualValues(t, 6, providerCalls.Load())
 }

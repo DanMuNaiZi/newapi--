@@ -12,6 +12,39 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCanvasImageModelsFollowChannelEligibility(t *testing.T) {
+	useScheduledChannelDatabase(t)
+	chans := []Channel{
+		{Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Name: "normal", Models: "gpt-image-z,gpt-image-a", Group: "canvas,also-canvas"},
+		{Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Name: "passthrough", Models: "gpt-image-a,gpt-image-passthrough", Group: "canvas", Priority: common.GetPointer(int64(100))},
+		{Type: constant.ChannelTypeAzure, Status: common.ChannelStatusEnabled, Name: "other provider", Models: "gpt-image-azure", Group: "canvas"},
+		{Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusManuallyDisabled, Name: "disabled", Models: "gpt-image-disabled", Group: "canvas"},
+		{Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Name: "separate group", Models: "gpt-image-other", Group: "outside"},
+		{Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Name: "invalid settings", Models: "gpt-image-invalid", Group: "canvas", Setting: common.GetPointer("{invalid")},
+	}
+	chans[1].SetSetting(kitdto.ChannelSettings{PassThroughBodyEnabled: true})
+	for i := range chans {
+		require.NoError(t, chans[i].Insert())
+	}
+	available, err := CanvasImageModelNames([]string{"canvas", "also-canvas"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gpt-image-a", "gpt-image-z"}, available)
+	InitChannelCache()
+	filters := []dto.ChannelFilter{{Kind: dto.FilterCanvasImage}}
+	for _, cache := range []bool{false, true} {
+		common.MemoryCacheEnabled = cache
+		selected, err := GetRandomSatisfiedChannel("canvas", "gpt-image-a", 0, filters)
+		require.NoError(t, err)
+		require.NotNil(t, selected)
+		assert.Equal(t, chans[0].Id, selected.Id)
+		for _, blocked := range []string{"gpt-image-passthrough", "gpt-image-azure", "gpt-image-disabled", "gpt-image-other", "gpt-image-invalid"} {
+			selected, err := GetRandomSatisfiedChannel("canvas", blocked, 0, filters)
+			require.NoError(t, err)
+			assert.Nil(t, selected, blocked)
+		}
+	}
+}
+
 func TestFilterCandidateIDs(t *testing.T) {
 	alphaSetting := `{"task_plugin_key":"alpha"}`
 	betaSetting := `{"task_plugin_key":"beta"}`

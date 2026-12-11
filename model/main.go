@@ -442,6 +442,10 @@ func migrateDB() error {
 		&SubscriptionOrder{},
 		&UserSubscription{},
 		&SubscriptionPreConsumeRecord{},
+		&CanvasBoard{},
+		&CanvasBoardMember{},
+		&CanvasBoardGrant{},
+		&CanvasGeneration{},
 		&CustomOAuthProvider{},
 		&UserOAuthBinding{},
 		&GitHubRegistrationWhitelist{},
@@ -595,6 +599,7 @@ func ensureSubscriptionPlanTableSQLite() error {
 		createSQL := `CREATE TABLE ` + "`" + tableName + "`" + ` (
 ` + "`id`" + ` integer,
 ` + "`title`" + ` varchar(128) NOT NULL,
+` + "`usage_type`" + ` varchar(24) NOT NULL DEFAULT 'standard',
 ` + "`subtitle`" + ` varchar(255) DEFAULT '',
 ` + "`price_amount`" + ` decimal(10,6) NOT NULL,
 ` + "`currency`" + ` varchar(8) NOT NULL DEFAULT 'USD',
@@ -633,6 +638,7 @@ PRIMARY KEY (` + "`id`" + `)
 	}
 	required := []sqliteColumnDef{
 		{Name: "title", DDL: "`title` varchar(128) NOT NULL"},
+		{Name: "usage_type", DDL: "`usage_type` varchar(24) NOT NULL DEFAULT 'standard'"},
 		{Name: "subtitle", DDL: "`subtitle` varchar(255) DEFAULT ''"},
 		{Name: "price_amount", DDL: "`price_amount` decimal(10,6) NOT NULL"},
 		{Name: "currency", DDL: "`currency` varchar(8) NOT NULL DEFAULT 'USD'"},

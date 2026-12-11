@@ -3,6 +3,7 @@ package helper
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -305,6 +306,17 @@ func HasModelBillingConfig(modelName string) bool {
 	}
 	expr, ok := billing_setting.GetBillingExpr(modelName)
 	return ok && strings.TrimSpace(expr) != ""
+}
+
+// HasFixedImageBilling reports whether the shared canvas can reserve the
+// model's fixed request price before sending the image request.
+func HasFixedImageBilling(modelName string) bool {
+	name := resolveBillingModelName(modelName)
+	if billing_setting.GetBillingMode(name) == billing_setting.BillingModeTieredExpr {
+		return false
+	}
+	price, ok := ratio_setting.GetModelPrice(name, false)
+	return ok && price > 0 && !math.IsInf(price, 0)
 }
 
 // HasPriceOrRatioEntry reports whether name has a configured price, ratio, or

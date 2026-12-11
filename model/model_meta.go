@@ -2,11 +2,13 @@ package model
 
 import (
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 
 	"gorm.io/gorm"
 )
@@ -97,6 +99,41 @@ func resolveModelMetadata(records []Model, names []string) map[string]*Model {
 		}
 	}
 	return resolved
+}
+
+// FilterImageGenerationModels keeps known image model families and aliases
+// declared with an image-generation endpoint in the model catalog.
+func FilterImageGenerationModels(names []string) ([]string, error) {
+	var aliases []string
+	for _, name := range names {
+		if !common.IsImageGenerationModel(name) {
+			aliases = append(aliases, name)
+		}
+	}
+	if len(aliases) == 0 {
+		return names, nil
+	}
+	var metadata []Model
+	if err := DB.Select("model_name", "name_rule", "endpoints").
+		Where("model_name IN ? OR name_rule <> ?", aliases, NameRuleExact).
+		Where("endpoints <> ?", "").Find(&metadata).Error; err != nil {
+		return nil, err
+	}
+	resolved := resolveModelMetadata(metadata, aliases)
+	eligible := make([]string, 0, len(names))
+	for _, name := range names {
+		if common.IsImageGenerationModel(name) {
+			eligible = append(eligible, name)
+			continue
+		}
+		if item := resolved[name]; item != nil {
+			endpoints, err := declaredEndpointNames(item.Endpoints)
+			if err == nil && slices.Contains(endpoints, string(constant.EndpointTypeImageGeneration)) {
+				eligible = append(eligible, name)
+			}
+		}
+	}
+	return eligible, nil
 }
 
 // FillModelSquareStates applies the same metadata policy as the public catalog

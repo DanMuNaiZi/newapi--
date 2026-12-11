@@ -3,9 +3,11 @@ package model
 import (
 	"slices"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
+	kitdto "github.com/QuantumNous/new-api/relaykit/dto"
 )
 
 var filterEvalOrder = []dto.ChannelFilterKind{
@@ -13,6 +15,7 @@ var filterEvalOrder = []dto.ChannelFilterKind{
 	dto.FilterTaskPluginEndpoint,
 	dto.FilterTaskPluginIdentity,
 	dto.FilterResponsesWebSocket,
+	dto.FilterCanvasImage,
 }
 
 // ChannelSatisfiesFilters reports whether ch passes every filter.
@@ -143,9 +146,19 @@ func channelMatchesFilter(ch *Channel, modelName string, filter dto.ChannelFilte
 		default:
 			return false
 		}
+	case dto.FilterCanvasImage:
+		return ch.Type == constant.ChannelTypeOpenAI && ch.Status == common.ChannelStatusEnabled && canvasImageChannelSettingsAllow(ch.Setting)
 	default:
 		return true
 	}
+}
+
+func canvasImageChannelSettingsAllow(raw *string) bool {
+	if raw == nil || *raw == "" {
+		return true
+	}
+	var settings kitdto.ChannelSettings
+	return common.UnmarshalJsonStr(*raw, &settings) == nil && !settings.PassThroughBodyEnabled
 }
 
 // providerChannelServes reports a task plugin channel whose plugin relays

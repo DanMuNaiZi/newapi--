@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relay/requestplugin"
@@ -20,6 +23,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/model_setting"
 
 	"github.com/gin-gonic/gin"
+	"github.com/shopspring/decimal"
 )
 
 // outboundImageCounter is an image adaptor whose upstream body carries the
@@ -31,6 +35,21 @@ type outboundImageCounter interface {
 
 func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.NewAPIError) {
 	info.InitChannelMeta(c)
+	canvasBilling, _ := c.Get(service.CanvasImageContextKey)
+	board, _ := canvasBilling.(*service.CanvasImageBilling)
+	if board != nil {
+		if info.IsStream || !info.PriceData.UsePrice || info.TieredBillingSnapshot != nil || info.PriceData.FreeModel || info.ChannelType != constant.ChannelTypeOpenAI ||
+			info.ChannelSetting.PassThroughBodyEnabled || model_setting.GetGlobalSettings().PassThroughRequestEnabled {
+			return canvasImagePriceError()
+		}
+		names, err := model.FilterImageGenerationModels([]string{info.GetOriginModelName()})
+		if err != nil {
+			return types.NewErrorWithStatusCode(err, types.ErrorCodeQueryDataError, http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
+		}
+		if len(names) == 0 {
+			return types.NewErrorWithStatusCode(errors.New("model has no image generation endpoint"), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+		}
+	}
 	info.BillingImageCount = nil
 	info.ImageRequestCount = 0
 
@@ -62,7 +81,11 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 	var requestBody io.Reader
 	var jsonData []byte
 	var outbound struct {
-		N *uint `json:"n"`
+		Model   string `json:"model"`
+		N       *uint  `json:"n"`
+		Stream  *bool  `json:"stream"`
+		Size    string `json:"size"`
+		Quality string `json:"quality"`
 	}
 	validateQuantity := false
 
@@ -189,8 +212,51 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 		requestBody = body
 	}
 
+	if board != nil {
+		if imageCount != 1 || request.Stream != nil && *request.Stream || outbound.Stream != nil && *outbound.Stream || outbound.N != nil && *outbound.N != 1 {
+			return canvasImagePriceError()
+		}
+		if jsonData != nil && (outbound.Model != request.Model || outbound.Size != request.Size || outbound.Quality != request.Quality) {
+			return canvasImagePriceError()
+		}
+		if form := c.Request.MultipartForm; form != nil {
+			for _, field := range []string{"model", "size", "quality"} {
+				if len(form.Value[field]) > 1 {
+					return canvasImagePriceError()
+				}
+			}
+			if counts := form.Value["n"]; len(counts) > 0 && (len(counts) != 1 || strings.TrimSpace(counts[0]) != "1") {
+				return canvasImagePriceError()
+			}
+			if streams := form.Value["stream"]; len(streams) > 0 {
+				stream, err := strconv.ParseBool(strings.TrimSpace(streams[0]))
+				if len(streams) != 1 || err != nil || stream {
+					return canvasImagePriceError()
+				}
+			}
+		}
+	}
 	if billingErr := service.PrepareImageBillingForRequest(c, info, imageCount); billingErr != nil {
 		return billingErr
+	}
+	if board != nil {
+		price, ratio := info.PriceData.ModelPrice, info.PriceData.GroupRatioInfo.GroupRatio
+		if !(price > 0) || !(ratio > 0) || math.IsInf(price, 0) || math.IsInf(ratio, 0) {
+			return canvasImagePriceError()
+		}
+		amount, clamp := common.QuotaFromDecimalChecked(info.PriceData.ApplyOtherRatiosToDecimal(decimal.NewFromFloat(price).
+			Mul(decimal.NewFromFloat(common.QuotaPerUnit)).Mul(decimal.NewFromFloat(ratio))))
+		if clamp != nil {
+			info.QuotaClamp = clamp
+			return canvasImagePriceError()
+		}
+		board.Info = info
+		if billingErr := board.Begin(amount); billingErr != nil {
+			return billingErr
+		}
+		if err := board.MarkSubmitted(); err != nil {
+			return types.NewErrorWithStatusCode(err, types.ErrorCodeDoRequestFailed, http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
+		}
 	}
 
 	statusCodeMappingStr := c.GetString("status_code_mapping")
@@ -202,8 +268,19 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 	var httpResp *http.Response
 	if resp != nil {
 		httpResp = resp.(*http.Response)
+		if board != nil {
+			httpResp.Body = http.MaxBytesReader(nil, httpResp.Body, service.CanvasImageMaxResponse)
+		}
 		info.IsStream = info.IsStream || strings.HasPrefix(httpResp.Header.Get("Content-Type"), "text/event-stream")
+		if board != nil && info.IsStream {
+			service.CloseResponseBodyGracefully(httpResp)
+			return canvasImagePriceError()
+		}
 		if httpResp.StatusCode != http.StatusOK {
+			if board != nil && (httpResp.StatusCode == http.StatusBadRequest || httpResp.StatusCode == http.StatusUnauthorized ||
+				httpResp.StatusCode == http.StatusForbidden || httpResp.StatusCode == http.StatusNotFound || httpResp.StatusCode == http.StatusUnprocessableEntity || httpResp.StatusCode == http.StatusTooManyRequests) {
+				board.MarkProviderDeclined()
+			}
 			if httpResp.StatusCode == http.StatusCreated && info.ApiType == constant.APITypeReplicate {
 				// replicate channel returns 201 Created when using Prefer: wait, treat it as success.
 				httpResp.StatusCode = http.StatusOK
@@ -231,6 +308,9 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 	} else if count, ok := info.PriceData.OtherRatios()["n"]; ok && info.PriceData.UsePrice && count >= 1 && count <= dto.MaxImageN {
 		imageN = common.QuotaRound(count)
 	}
+	if board != nil && (info.BillingImageCount == nil || *info.BillingImageCount != 1) {
+		return canvasImagePriceError()
+	}
 
 	if usage.(*dto.Usage).TotalTokens == 0 {
 		usage.(*dto.Usage).TotalTokens = 1
@@ -257,5 +337,12 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 	}
 
 	service.PostTextConsumeQuota(c, info, usage.(*dto.Usage), logContent)
+	if board != nil && !info.BillingSettlementSucceeded {
+		return canvasImagePriceError()
+	}
 	return nil
+}
+
+func canvasImagePriceError() *types.NewAPIError {
+	return types.NewErrorWithStatusCode(service.ErrCanvasPriceBound, types.ErrorCodeModelPriceError, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 }

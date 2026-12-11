@@ -2,11 +2,13 @@ package model
 
 import (
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
@@ -45,6 +47,34 @@ func GetGroupEnabledModels(group string) []string {
 	// Find distinct models
 	DB.Table("abilities").Where(commonGroupCol+" = ? and enabled = ?", group, true).Distinct("model").Pluck("model", &models)
 	return models
+}
+
+// CanvasImageModelNames lists routed models with a channel eligible for shared
+// canvas images. Price and token permissions are checked by the caller.
+func CanvasImageModelNames(groups []string) ([]string, error) {
+	if len(groups) == 0 {
+		return nil, nil
+	}
+	channels := DB.Model(&Channel{}).Select("id", "setting").Where("type = ? AND status = ?", constant.ChannelTypeOpenAI, common.ChannelStatusEnabled)
+	var candidates []struct {
+		Model   string
+		Setting *string
+	}
+	if err := DB.Model(&Ability{}).Select("model, canvas_channel.setting").
+		Joins("JOIN (?) AS canvas_channel ON canvas_channel.id = channel_id", channels).
+		Where(commonGroupCol+" IN ? AND enabled = ?", groups, true).Scan(&candidates).Error; err != nil {
+		return nil, err
+	}
+	seen := make(map[string]struct{}, len(candidates))
+	names := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		if _, exists := seen[candidate.Model]; !exists && canvasImageChannelSettingsAllow(candidate.Setting) {
+			seen[candidate.Model] = struct{}{}
+			names = append(names, candidate.Model)
+		}
+	}
+	slices.Sort(names)
+	return names, nil
 }
 
 // IsModelConfiguredForGroups checks enabled and disabled channel abilities for
@@ -186,7 +216,7 @@ func GetChannel(
 
 // filterAbilitiesByConstraints applies the same ChannelSatisfiesFilters
 // predicate used by the memory-cache path. A failed channel lookup fails
-// closed when a task-plugin identity is required and fails open otherwise.
+// closed when filters require trusted channel settings.
 func filterAbilitiesByConstraints(abilities []Ability, modelName string, filters []dto.ChannelFilter) []Ability {
 	if len(abilities) == 0 {
 		return nil
@@ -204,7 +234,7 @@ func filterAbilitiesByConstraints(abilities []Ability, modelName string, filters
 
 	var channels []*Channel
 	if err := DB.Where("id IN ?", channelIds).Find(&channels).Error; err != nil {
-		if identityFilterRequiresKey(filters) {
+		if filtersRequireChannel(filters) {
 			return nil
 		}
 		return abilities
@@ -225,9 +255,9 @@ func filterAbilitiesByConstraints(abilities []Ability, modelName string, filters
 	return filtered
 }
 
-func identityFilterRequiresKey(filters []dto.ChannelFilter) bool {
+func filtersRequireChannel(filters []dto.ChannelFilter) bool {
 	for _, filter := range filters {
-		if filter.Kind == dto.FilterTaskPluginIdentity && filter.TaskPluginKey != "" {
+		if filter.Kind == dto.FilterCanvasImage || filter.Kind == dto.FilterTaskPluginIdentity && filter.TaskPluginKey != "" {
 			return true
 		}
 	}

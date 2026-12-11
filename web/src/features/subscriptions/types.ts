@@ -24,6 +24,7 @@ import { z } from 'zod'
 
 export const subscriptionPlanSchema = z.object({
   id: z.number(),
+  usage_type: z.enum(['standard', 'infinite_canvas']).optional(),
   title: z.string(),
   subtitle: z.string().optional(),
   price_amount: z.number(),
@@ -61,6 +62,7 @@ export const userSubscriptionSchema = z.object({
   id: z.number(),
   user_id: z.number(),
   plan_id: z.number(),
+  usage_type: z.enum(['standard', 'infinite_canvas']).optional(),
   status: z.string(),
   source: z.string().optional(),
   start_time: z.number(),

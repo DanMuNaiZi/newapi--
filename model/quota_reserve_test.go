@@ -141,6 +141,67 @@ func TestRedisBatchReserveNeverFallsBackToStaleDatabaseBalance(t *testing.T) {
 	assert.Equal(t, 7, reloadedToken.UsedQuota)
 }
 
+func TestCanvasWalletReservationHandlesCacheMissAndPendingBatchCredit(t *testing.T) {
+	truncateTables(t)
+	resetBatchUpdateTestState(t)
+	useUserCacheMiniRedis(t)
+	user := createReserveTestUser(t, 10)
+
+	var cached bool
+	require.NoError(t, DB.Transaction(func(tx *gorm.DB) error {
+		var err error
+		cached, err = ReserveCanvasWalletTx(tx, user.Id, 3)
+		return err
+	}))
+	assert.False(t, cached)
+	assert.Equal(t, 7, getUserQuotaFromDB(t, user.Id))
+	_, err := GetUserCache(user.Id)
+	require.NoError(t, err)
+	common.BatchUpdateEnabled = true
+	addNewRecord(BatchUpdateTypeUserQuota, user.Id, 20)
+	require.NoError(t, cacheIncrUserQuota(user.Id, 20))
+
+	require.ErrorIs(t, DB.Transaction(func(tx *gorm.DB) error {
+		var err error
+		cached, err = ReserveCanvasWalletTx(tx, user.Id, 15)
+		return err
+	}), ErrCanvasWalletInsufficient)
+	require.True(t, cached)
+	SyncCanvasWalletCredit(user.Id, 15)
+	cachedUser, err := GetUserCache(user.Id)
+	require.NoError(t, err)
+	assert.Equal(t, 27, cachedUser.Quota)
+	assert.Equal(t, 7, getUserQuotaFromDB(t, user.Id))
+	batchUpdate()
+
+	require.NoError(t, DB.Transaction(func(tx *gorm.DB) error {
+		var err error
+		cached, err = ReserveCanvasWalletTx(tx, user.Id, 15)
+		return err
+	}))
+	assert.True(t, cached)
+	assert.Equal(t, 12, getUserQuotaFromDB(t, user.Id))
+	cachedUser, err = GetUserCache(user.Id)
+	require.NoError(t, err)
+	assert.Equal(t, 12, cachedUser.Quota)
+
+	rolledBack := errors.New("rollback canvas reservation")
+	require.ErrorIs(t, DB.Transaction(func(tx *gorm.DB) error {
+		var err error
+		cached, err = ReserveCanvasWalletTx(tx, user.Id, 5)
+		if err != nil {
+			return err
+		}
+		return rolledBack
+	}), rolledBack)
+	require.True(t, cached)
+	SyncCanvasWalletCredit(user.Id, 5)
+	cachedUser, err = GetUserCache(user.Id)
+	require.NoError(t, err)
+	assert.Equal(t, 12, cachedUser.Quota)
+	assert.Equal(t, 12, getUserQuotaFromDB(t, user.Id))
+}
+
 func TestBatchUpdateAccumulatesTwoMaximumRequestCharges(t *testing.T) {
 	truncateTables(t)
 	resetBatchUpdateTestState(t)

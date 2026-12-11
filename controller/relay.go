@@ -169,6 +169,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		return
 	}
 	relayInfo.SetRequestPluginIngress(ingressSteps, ingressRecord)
+	if state, ok := c.Get(service.CanvasImageContextKey); ok {
+		relayInfo.Billing = state.(*service.CanvasImageBilling)
+	}
 
 	defer func() {
 		recovered := recover()
@@ -284,7 +287,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			}
 		}
 
-		if decision.Action != "retry" {
+		if _, sharedImage := c.Get(service.CanvasImageContextKey); sharedImage || decision.Action != "retry" {
 			break
 		}
 	}

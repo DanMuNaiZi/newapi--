@@ -59,6 +59,9 @@ func RefundFailedRequestBilling(c *gin.Context, info *relaycommon.RelayInfo, api
 	if apiErr == nil {
 		return nil
 	}
+	if _, sharedImage := c.Get(service.CanvasImageContextKey); sharedImage {
+		return apiErr
+	}
 	apiErr = service.NormalizeViolationFeeError(apiErr)
 	if info.Billing != nil {
 		info.Billing.Refund(c)

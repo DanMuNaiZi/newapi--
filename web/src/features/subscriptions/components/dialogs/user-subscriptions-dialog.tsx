@@ -300,6 +300,11 @@ export function UserSubscriptionsDialog(props: Props) {
                         <div className='font-medium'>
                           {planTitleMap.get(sub.plan_id) || `#${sub.plan_id}`}
                         </div>
+                        {sub.usage_type === 'infinite_canvas' && (
+                          <div className='text-muted-foreground text-xs'>
+                            {t('Infinite Canvas')}
+                          </div>
+                        )}
                         <div className='text-muted-foreground text-sm'>
                           {t('Source')}: {sub.source || '-'}
                         </div>

@@ -53,6 +53,11 @@ export function useSubscriptionsColumns(): ColumnDef<PlanRecord>[] {
           return (
             <div className='max-w-full min-w-0'>
               <div className='truncate font-medium'>{plan.title}</div>
+              {plan.usage_type === 'infinite_canvas' && (
+                <div className='text-muted-foreground text-xs'>
+                  {t('Infinite Canvas')}
+                </div>
+              )}
               {plan.subtitle && (
                 <div className='text-muted-foreground truncate text-xs'>
                   {plan.subtitle}

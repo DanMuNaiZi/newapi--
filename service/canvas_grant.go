@@ -32,14 +32,17 @@ var (
 )
 
 type CanvasGrant struct {
-	Token     string `json:"token,omitempty"`
-	UserID    int    `json:"user_id"`
-	Origin    string `json:"origin"`
-	ExpiresAt int64  `json:"expires_at"`
+	Token        string `json:"token,omitempty"`
+	UserID       int    `json:"user_id"`
+	Origin       string `json:"origin"`
+	ExpiresAt    int64  `json:"expires_at"`
+	SessionID    string `json:"-"`
+	boardTokenID int
 }
 
 type canvasGrantClaims struct {
-	TokenID int `json:"model_token_id,omitempty"`
+	TokenID      int `json:"model_token_id,omitempty"`
+	BoardTokenID int `json:"board_model_token_id,omitempty"`
 	authClaims
 }
 
@@ -95,14 +98,13 @@ func IsCanvasGrant(raw string) bool {
 	return strings.HasPrefix(raw, canvasGrantPrefix)
 }
 
-// canvasModelTokenID chooses one personal credential at grant issuance. A model
-// request can never switch to another credential when the bound one is denied.
-func canvasModelTokenID(user *model.UserBase, clientIP net.IP, modelIsPriced func(string) bool, now int64) (int, error) {
+// canvasModelTokenID binds a personal credential to the eligible model catalog.
+// Requests keep that binding until the next grant is issued.
+func canvasModelTokenID(user *model.UserBase, clientIP net.IP, now int64, checkFunds bool, loadGroupModels func(string) ([]string, error)) (int, error) {
 	usableGroups := GetUserUsableGroups(user.Group)
 	if user.Group == PublicPoolGroup && !GetPublicPoolStatus().Available {
 		return 0, nil
 	}
-	acceptUnpriced := operation_setting.SelfUseModeEnabled || user.GetSetting().AcceptUnsetRatioModel
 	groupModels := make(map[string][]string)
 	fallbackID := 0
 	const pageSize = 100
@@ -112,8 +114,8 @@ func canvasModelTokenID(user *model.UserBase, clientIP net.IP, modelIsPriced fun
 			return 0, err
 		}
 		for _, token := range tokens {
-			if token.Key == "" || token.Status != common.TokenStatusEnabled ||
-				(token.ExpiredTime != -1 && token.ExpiredTime < now) || (!token.UnlimitedQuota && token.RemainQuota <= 0) {
+			allowedStatus := token.Status == common.TokenStatusEnabled || !checkFunds && token.Status == common.TokenStatusExhausted
+			if token.Key == "" || !allowedStatus || (token.ExpiredTime != -1 && token.ExpiredTime < now) || (checkFunds && !token.UnlimitedQuota && token.RemainQuota <= 0) {
 				continue
 			}
 			if ips := token.GetIpLimits(); len(ips) > 0 && (clientIP == nil || !common.IsIpInCIDRList(clientIP, ips)) {
@@ -151,11 +153,14 @@ func canvasModelTokenID(user *model.UserBase, clientIP net.IP, modelIsPriced fun
 			for _, group := range groups {
 				models, loaded := groupModels[group]
 				if !loaded {
-					models = model.GetGroupEnabledModels(group)
+					models, err = loadGroupModels(group)
+					if err != nil {
+						return 0, err
+					}
 					groupModels[group] = models
 				}
 				for _, name := range models {
-					if TokenAllowsModelName(name, limits) && (acceptUnpriced || modelIsPriced(name)) {
+					if TokenAllowsModelName(name, limits) {
 						if ownGroup {
 							return token.Id, nil
 						}
@@ -174,7 +179,7 @@ func canvasModelTokenID(user *model.UserBase, clientIP net.IP, modelIsPriced fun
 	}
 }
 
-func IssueCanvasGrant(identity AuthIdentity, clientIP net.IP, modelIsPriced func(string) bool) (CanvasGrant, error) {
+func IssueCanvasGrant(identity AuthIdentity, clientIP net.IP, modelIsPriced func(string) bool, loadBoardGroupModels func(string) ([]string, error)) (CanvasGrant, error) {
 	origin := CanvasOrigin()
 	if origin == "" {
 		return CanvasGrant{}, ErrCanvasUnavailable
@@ -185,9 +190,29 @@ func IssueCanvasGrant(identity AuthIdentity, clientIP net.IP, modelIsPriced func
 	}
 
 	now := time.Now().Truncate(time.Second)
-	tokenID, err := canvasModelTokenID(user, clientIP, modelIsPriced, now.Unix())
+	acceptUnpriced := operation_setting.SelfUseModeEnabled || user.GetSetting().AcceptUnsetRatioModel
+	tokenID, err := canvasModelTokenID(user, clientIP, now.Unix(), true, func(group string) ([]string, error) {
+		models := model.GetGroupEnabledModels(group)
+		if acceptUnpriced {
+			return models, nil
+		}
+		priced := models[:0]
+		for _, name := range models {
+			if modelIsPriced(name) {
+				priced = append(priced, name)
+			}
+		}
+		return priced, nil
+	})
 	if err != nil {
 		return CanvasGrant{}, err
+	}
+	boardTokenID := 0
+	if loadBoardGroupModels != nil && len(os.Getenv("CANVAS_INTERNAL_SECRET")) >= 32 {
+		boardTokenID, err = canvasModelTokenID(user, clientIP, now.Unix(), false, loadBoardGroupModels)
+		if err != nil {
+			return CanvasGrant{}, err
+		}
 	}
 
 	expiresAt := min(now.Add(canvasGrantTTL).Unix(), session.ExpiresAt)
@@ -195,7 +220,8 @@ func IssueCanvasGrant(identity AuthIdentity, clientIP net.IP, modelIsPriced func
 		return CanvasGrant{}, ErrAuthTokenExpired
 	}
 	claims := canvasGrantClaims{
-		TokenID: tokenID,
+		TokenID:      tokenID,
+		BoardTokenID: boardTokenID,
 		authClaims: authClaims{
 			TokenUse:        canvasGrantUse,
 			SessionID:       identity.SessionID,
@@ -254,6 +280,30 @@ func ResolveCanvasRelayToken(raw string) (*model.Token, error) {
 	return token, nil
 }
 
+// CanvasBoardModelToken checks the same bound personal credential and its
+// restrictions without requiring ordinary token funds for an earmarked package.
+func CanvasBoardModelToken(raw string) (CanvasGrant, *model.Token, error) {
+	grant, tokenID, err := validateCanvasGrant(raw)
+	if err != nil {
+		return grant, nil, err
+	}
+	if grant.boardTokenID != 0 {
+		tokenID = grant.boardTokenID
+	}
+	if tokenID == 0 {
+		return grant, nil, model.ErrTokenNotProvided
+	}
+	token, err := model.GetTokenByIds(tokenID, grant.UserID)
+	if err != nil {
+		return grant, nil, err
+	}
+	if (token.Status != common.TokenStatusEnabled && token.Status != common.TokenStatusExhausted) ||
+		(token.ExpiredTime != -1 && token.ExpiredTime < common.GetTimestamp()) {
+		return grant, nil, model.ErrTokenInvalid
+	}
+	return grant, token, nil
+}
+
 func validateCanvasGrant(raw string) (CanvasGrant, int, error) {
 	origin := CanvasOrigin()
 	if origin == "" {
@@ -279,7 +329,7 @@ func validateCanvasGrant(raw string) (CanvasGrant, int, error) {
 	}
 	userID, err := strconv.Atoi(claims.Subject)
 	if err != nil || !token.Valid || userID <= 0 || claims.TokenUse != canvasGrantUse || claims.TokenID < 0 ||
-		len(claims.Audience) != 1 || claims.ID == "" || claims.IssuedAt == nil || claims.NotBefore == nil ||
+		len(claims.Audience) != 1 || claims.ID == "" || claims.IssuedAt == nil || claims.NotBefore == nil || claims.BoardTokenID < 0 ||
 		claims.ExpiresAt.Sub(claims.IssuedAt.Time) > canvasGrantTTL ||
 		claims.SessionID == "" || claims.UserAuthVersion <= 0 || claims.SessionVersion <= 0 {
 		return CanvasGrant{}, 0, ErrAuthTokenInvalid
@@ -289,5 +339,5 @@ func validateCanvasGrant(raw string) (CanvasGrant, int, error) {
 	}); err != nil {
 		return CanvasGrant{}, 0, err
 	}
-	return CanvasGrant{UserID: userID, Origin: origin, ExpiresAt: claims.ExpiresAt.Unix()}, claims.TokenID, nil
+	return CanvasGrant{UserID: userID, Origin: origin, ExpiresAt: claims.ExpiresAt.Unix(), SessionID: claims.SessionID, boardTokenID: claims.BoardTokenID}, claims.TokenID, nil
 }

@@ -701,6 +701,13 @@ export function SubscriptionPlansCard({
                               ? `${planTitle} · ${t('Subscription')} #${subscription?.id}`
                               : `${t('Subscription')} #${subscription?.id}`}
                           </span>
+                          {subscription?.usage_type === 'infinite_canvas' && (
+                            <StatusBadge
+                              label={t('Infinite Canvas')}
+                              variant='info'
+                              copyable={false}
+                            />
+                          )}
                           {statusBadge}
                         </div>
                         {isActive && (
@@ -779,6 +786,9 @@ export function SubscriptionPlansCard({
               const reached = limit > 0 && count >= limit
 
               const benefits = [
+                plan.usage_type === 'infinite_canvas'
+                  ? t('Infinite Canvas')
+                  : null,
                 `${t('Validity Period')}: ${formatDuration(plan, t)}`,
                 formatResetPeriod(plan, t) !== t('No Reset')
                   ? `${t('Quota Reset')}: ${formatResetPeriod(plan, t)}`

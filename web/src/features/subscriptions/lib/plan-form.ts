@@ -26,6 +26,7 @@ import type { SubscriptionPlan, PlanPayload } from '../types'
 export function getPlanFormSchema(t: TFunction) {
   return z.object({
     title: z.string().min(1, t('Please enter plan title')),
+    usage_type: z.enum(['standard', 'infinite_canvas']),
     subtitle: z.string().optional(),
     price_amount: z.coerce.number().min(0, t('Please enter amount')),
     duration_unit: z.enum(['year', 'month', 'day', 'hour', 'custom']),
@@ -58,6 +59,7 @@ export type PlanFormValues = z.infer<ReturnType<typeof getPlanFormSchema>>
 
 export const PLAN_FORM_DEFAULTS: PlanFormValues = {
   title: '',
+  usage_type: 'standard',
   subtitle: '',
   price_amount: 0,
   duration_unit: 'month',
@@ -82,6 +84,7 @@ export const PLAN_FORM_DEFAULTS: PlanFormValues = {
 export function planToFormValues(plan: SubscriptionPlan): PlanFormValues {
   return {
     title: plan.title || '',
+    usage_type: plan.usage_type ?? 'standard',
     subtitle: plan.subtitle || '',
     price_amount: Number(plan.price_amount || 0),
     duration_unit: plan.duration_unit || 'month',
@@ -110,6 +113,8 @@ export function formValuesToPlanPayload(values: PlanFormValues): PlanPayload {
       ...values,
       price_amount: Number(values.price_amount || 0),
       currency: 'USD',
+      allow_wallet_overflow:
+        values.usage_type === 'standard' && values.allow_wallet_overflow,
       duration_value: Number(values.duration_value || 0),
       custom_seconds: Number(values.custom_seconds || 0),
       quota_reset_period: values.quota_reset_period || 'never',
@@ -121,8 +126,10 @@ export function formValuesToPlanPayload(values: PlanFormValues): PlanPayload {
       consume_priority: values.consume_priority ?? null,
       max_purchase_per_user: Number(values.max_purchase_per_user || 0),
       total_amount: parseQuotaFromDollars(Number(values.total_amount || 0)),
-      upgrade_group: values.upgrade_group || '',
-      downgrade_group: values.downgrade_group || '',
+      upgrade_group:
+        values.usage_type === 'standard' ? values.upgrade_group || '' : '',
+      downgrade_group:
+        values.usage_type === 'standard' ? values.downgrade_group || '' : '',
     },
   }
 }

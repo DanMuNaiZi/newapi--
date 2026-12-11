@@ -152,6 +152,7 @@ export function SubscriptionsMutateDrawer({
 
   const durationUnit = form.watch('duration_unit')
   const resetPeriod = form.watch('quota_reset_period')
+  const canvasPlan = form.watch('usage_type') === 'infinite_canvas'
   // Gate "+ Create on Pancake" on the same checks the mint handler runs.
   const watchedTitle = form.watch('title')
   const watchedPrice = form.watch('price_amount')
@@ -261,6 +262,10 @@ export function SubscriptionsMutateDrawer({
 
   const durationUnitOpts = getDurationUnitOptions(t)
   const resetPeriodOpts = getResetPeriodOptions(t)
+  const usageTypes = [
+    { value: 'standard', label: t('Standard') },
+    { value: 'infinite_canvas', label: t('Infinite Canvas') },
+  ]
 
   return (
     <Sheet
@@ -299,6 +304,43 @@ export function SubscriptionsMutateDrawer({
                 </IconBadge>
                 {t('Basic Info')}
               </h3>
+
+              <FormField
+                control={form.control}
+                name='usage_type'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Subscription Type')}</FormLabel>
+                    <Select
+                      items={usageTypes}
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      disabled={isEdit}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent alignItemWithTrigger={false}>
+                        {usageTypes.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {canvasPlan && (
+                      <FormDescription>
+                        {t(
+                          'Covers image generation and editing on enabled Canvas boards.'
+                        )}
+                      </FormDescription>
+                    )}
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
               <FormField
                 control={form.control}
@@ -409,6 +451,7 @@ export function SubscriptionsMutateDrawer({
                       <FormLabel>{t('Upgrade Group')}</FormLabel>
                       <FormControl>
                         <Combobox
+                          disabled={canvasPlan}
                           options={[
                             { value: '__none__', label: t('No Upgrade') },
                             ...groupOptions.map((g) => ({
@@ -437,6 +480,7 @@ export function SubscriptionsMutateDrawer({
                       <FormLabel>{t('Downgrade Group')}</FormLabel>
                       <FormControl>
                         <Combobox
+                          disabled={canvasPlan}
                           options={[
                             {
                               value: '__none__',
@@ -591,7 +635,8 @@ export function SubscriptionsMutateDrawer({
                       </FormLabel>
                       <FormControl>
                         <Switch
-                          checked={field.value}
+                          checked={!canvasPlan && field.value}
+                          disabled={canvasPlan}
                           onCheckedChange={field.onChange}
                         />
                       </FormControl>
