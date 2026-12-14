@@ -296,8 +296,8 @@ func TestDecideRelayRetryForUnsupportedReasoningParameter(t *testing.T) {
 				Code:    "unsupported_value",
 			}, http.StatusUnprocessableEntity),
 			retries:    1,
-			wantAction: "stop",
-			wantReason: "status_not_retryable",
+			wantAction: "retry",
+			wantReason: "retry_status_matched",
 		},
 		{
 			name: "skip retry remains authoritative",
