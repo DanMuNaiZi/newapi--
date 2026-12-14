@@ -92,6 +92,7 @@ func TestChannelTestOpenAIChatCompatibility(t *testing.T) {
 		{name: "GPT6.1 sol", model: "gpt-6.1-sol", upstream: "gpt-6.1-sol", channelType: constant.ChannelTypeOpenAI, wantLimit: "max_completion_tokens"},
 		{name: "GPT6.1 terra", model: "gpt-6.1-terra", upstream: "gpt-6.1-terra", channelType: constant.ChannelTypeOpenAI, wantLimit: "max_completion_tokens"},
 		{name: "GPT6.2 astra", model: "gpt-6.2-astra", upstream: "gpt-6.2-astra", channelType: constant.ChannelTypeOpenAI, wantLimit: "max_completion_tokens"},
+		{name: "GPT6.3 astra", model: "gpt-6.3-astra", upstream: "gpt-6.3-astra", channelType: constant.ChannelTypeOpenAI, wantLimit: "max_completion_tokens"},
 		{name: "alias maps to GPT6", model: "customer-model", upstream: "gpt-6-astra", channelType: constant.ChannelTypeOpenAI, wantLimit: "max_completion_tokens"},
 		{name: "GPT5 alias maps to Qwen", model: "gpt-5.6-luna", upstream: "qwen-turbo", channelType: constant.ChannelTypeAli, wantLimit: "max_tokens"},
 		{name: "GPT5 stream", model: "gpt-5.6-luna", upstream: "gpt-5.6-luna", channelType: constant.ChannelTypeOpenAI, stream: true, wantLimit: "max_completion_tokens"},
@@ -152,6 +153,8 @@ func TestOpenAIChatSamplingCompatibility(t *testing.T) {
 		{name: "GPT6.1 terra default drops sampling", model: "gpt-6.1-terra", wantRole: "developer", wantParams: `{}`},
 		{name: "GPT6.1 terra none keeps sampling", model: "gpt-6.1-terra", effort: "none", wantEffort: "none", wantRole: "developer", wantParams: sampling},
 		{name: "GPT6.2 sol drops sampling", model: "gpt-6.2-sol", wantRole: "developer", wantParams: `{}`},
+		{name: "GPT6.3 astra drops sampling", model: "gpt-6.3-astra", wantRole: "developer", wantParams: `{}`},
+		{name: "mapped GPT6.2 keeps client effort", model: "customer-model", effort: "xhigh", mapping: map[string]string{"customer-model": "gpt-6.2-astra"}, wantModel: "gpt-6.2-astra", wantEffort: "xhigh", wantRole: "developer", wantParams: `{}`},
 		{name: "none effort suffix", model: "gpt-5.2-none", wantModel: "gpt-5.2", wantEffort: "none", wantRole: "developer", wantParams: sampling},
 		{name: "modifier overrides explicit effort", model: "gpt-5.2@thinking:off", effort: "high", wantModel: "gpt-5.2", wantEffort: "none", wantRole: "developer", wantParams: sampling},
 		{name: "mapped modifier wins", model: "customer-model@thinking:off", mapping: map[string]string{"customer-model": "gpt-5.2@effort:high"}, wantModel: "gpt-5.2", wantEffort: "high", wantRole: "developer", wantParams: `{}`},
@@ -309,6 +312,53 @@ func TestCloudflareEmbeddingResponseCompatibility(t *testing.T) {
 			assert.Equal(t, http.StatusOK, w.Code)
 			assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
 			assert.JSONEq(t, tt.body, w.Body.String())
+		})
+	}
+}
+
+func TestOpenAIReasoningEffortPreservesUserSelectedLevel(t *testing.T) {
+	for _, modelName := range []string{"gpt-6.2-astra", "gpt-6.3-astra"} {
+		t.Run(modelName, func(t *testing.T) {
+			chat := &dto.GeneralOpenAIRequest{
+				Model:           modelName,
+				Messages:        []dto.Message{{Role: "user", Content: "hi"}},
+				ReasoningEffort: "xhigh",
+			}
+			chatInfo := &relaycommon.RelayInfo{
+				OriginModelName: modelName,
+				RelayFormat:     types.RelayFormatOpenAI,
+				ChannelType:     constant.ChannelTypeOpenAI,
+				ChannelMeta: &relaycommon.ChannelMeta{
+					ChannelType:       constant.ChannelTypeOpenAI,
+					UpstreamModelName: modelName,
+				},
+			}
+			_, err := (&openai.Adaptor{}).ConvertOpenAIRequest(nil, chatInfo, chat)
+			require.NoError(t, err)
+			assert.Equal(t, "xhigh", chat.ReasoningEffort)
+			assert.Equal(t, "xhigh", chatInfo.GetReasoningEffort())
+
+			responses := dto.OpenAIResponsesRequest{
+				Model:     modelName,
+				Input:     []byte(`"hi"`),
+				Reasoning: &dto.Reasoning{Effort: "xhigh"},
+			}
+			responsesInfo := &relaycommon.RelayInfo{
+				OriginModelName: modelName,
+				RelayFormat:     types.RelayFormatOpenAIResponses,
+				ChannelType:     constant.ChannelTypeOpenAI,
+				ChannelMeta: &relaycommon.ChannelMeta{
+					ChannelType:       constant.ChannelTypeOpenAI,
+					UpstreamModelName: modelName,
+				},
+			}
+			converted, err := (&openai.Adaptor{}).ConvertOpenAIResponsesRequest(nil, responsesInfo, responses)
+			require.NoError(t, err)
+			out, ok := converted.(dto.OpenAIResponsesRequest)
+			require.True(t, ok)
+			require.NotNil(t, out.Reasoning)
+			assert.Equal(t, "xhigh", out.Reasoning.Effort)
+			assert.Equal(t, "xhigh", responsesInfo.GetReasoningEffort())
 		})
 	}
 }

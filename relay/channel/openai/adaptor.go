@@ -688,7 +688,8 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 		originEffort, _ = reasoning.ParseOpenAIReasoningEffortFromModelSuffix(info.OriginModelName)
 	}
 	crossProtocol := info != nil && len(info.RequestConversionChain) > 1
-	if (info == nil || info.ChannelType != constant.ChannelTypeOpenRouter) && !crossProtocol && effort == "" && originEffort == "" && request.ReasoningConversion == nil && info.ReasoningState() == nil {
+	hasReasoningState := info != nil && info.ReasoningState() != nil
+	if (info == nil || info.ChannelType != constant.ChannelTypeOpenRouter) && !crossProtocol && effort == "" && originEffort == "" && request.ReasoningConversion == nil && !hasReasoningState {
 		if info != nil {
 			rawEffort := ""
 			if request.Reasoning != nil {
@@ -739,9 +740,10 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 		if request.Reasoning == nil {
 			request.Reasoning = &dto.Reasoning{}
 		}
-		request.Reasoning.Effort = string(canonicalEffort)
+		displayEffort := string(canonicalEffort)
+		request.Reasoning.Effort = displayEffort
 		if info != nil {
-			info.SetReasoningEffort(string(canonicalEffort))
+			info.SetReasoningEffort(displayEffort)
 		}
 	}
 	return request, nil

@@ -231,6 +231,131 @@ func TestDecideRelayRetryReasons(t *testing.T) {
 	}
 }
 
+func TestDecideRelayRetryForUnsupportedReasoningParameter(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        *types.NewAPIError
+		retries    int
+		setup      func(*gin.Context)
+		wantAction string
+		wantReason string
+	}{
+		{
+			name: "chat reasoning effort parameter",
+			err: types.WithOpenAIError(types.OpenAIError{
+				Message: "Invalid value: 'max' is not supported for this model",
+				Param:   "reasoning_effort",
+				Type:    "invalid_request_error",
+				Code:    "invalid_value",
+			}, http.StatusBadRequest),
+			retries:    1,
+			wantAction: "retry",
+			wantReason: "reasoning_parameter_unsupported",
+		},
+		{
+			name: "responses reasoning effort parameter",
+			err: types.WithOpenAIError(types.OpenAIError{
+				Message: "Unsupported value for reasoning effort",
+				Param:   "reasoning.effort",
+				Type:    "invalid_request_error",
+				Code:    "unsupported_value",
+			}, http.StatusBadRequest),
+			retries:    1,
+			wantAction: "retry",
+			wantReason: "reasoning_parameter_unsupported",
+		},
+		{
+			name: "parameter inferred from message",
+			err: types.WithOpenAIError(types.OpenAIError{
+				Message: "The reasoning effort parameter is unrecognized",
+				Type:    "invalid_request_error",
+				Code:    "invalid_request_error",
+			}, http.StatusBadRequest),
+			retries:    1,
+			wantAction: "retry",
+			wantReason: "reasoning_parameter_unsupported",
+		},
+		{
+			name: "generic bad request does not retry",
+			err: types.WithOpenAIError(types.OpenAIError{
+				Message: "Invalid value for temperature",
+				Param:   "temperature",
+				Type:    "invalid_request_error",
+				Code:    "invalid_value",
+			}, http.StatusBadRequest),
+			retries:    1,
+			wantAction: "stop",
+			wantReason: "status_not_retryable",
+		},
+		{
+			name: "reasoning parameter on another status does not retry",
+			err: types.WithOpenAIError(types.OpenAIError{
+				Message: "Unsupported value for reasoning effort",
+				Param:   "reasoning_effort",
+				Type:    "invalid_request_error",
+				Code:    "unsupported_value",
+			}, http.StatusUnprocessableEntity),
+			retries:    1,
+			wantAction: "stop",
+			wantReason: "status_not_retryable",
+		},
+		{
+			name: "skip retry remains authoritative",
+			err: types.WithOpenAIError(types.OpenAIError{
+				Message: "Unsupported value for reasoning effort",
+				Param:   "reasoning_effort",
+				Type:    "invalid_request_error",
+				Code:    "unsupported_value",
+			}, http.StatusBadRequest, types.ErrOptionWithSkipRetry()),
+			retries:    1,
+			wantAction: "stop",
+			wantReason: "non_retryable_error",
+		},
+		{
+			name: "pinned channel remains authoritative",
+			err: types.WithOpenAIError(types.OpenAIError{
+				Message: "Unsupported value for reasoning effort",
+				Param:   "reasoning_effort",
+				Type:    "invalid_request_error",
+				Code:    "unsupported_value",
+			}, http.StatusBadRequest),
+			retries: 1,
+			setup: func(c *gin.Context) {
+				GetChannelConstraints(c).AddPin(dto.ChannelPin{
+					ChannelId: 1, Source: dto.PinSourceToken, Rank: dto.PinRankToken,
+					RetryMode: dto.PinRetrySingleAttempt,
+				})
+			},
+			wantAction: "stop",
+			wantReason: "pinned_channel",
+		},
+		{
+			name: "retry budget exhausted",
+			err: types.WithOpenAIError(types.OpenAIError{
+				Message: "Unsupported value for reasoning effort",
+				Param:   "reasoning_effort",
+				Type:    "invalid_request_error",
+				Code:    "unsupported_value",
+			}, http.StatusBadRequest),
+			retries:    0,
+			wantAction: "stop",
+			wantReason: "attempt_budget_exhausted",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			if tc.setup != nil {
+				tc.setup(c)
+			}
+			decision := DecideRelayRetry(c, tc.err, tc.retries)
+			assert.Equal(t, tc.wantAction, decision.Action)
+			assert.Equal(t, tc.wantReason, decision.Reason)
+		})
+	}
+}
+
 func TestRequestPolicyEventsReachLogAdminInfo(t *testing.T) {
 	previousAutoDisable := common.AutomaticDisableChannelEnabled
 	common.AutomaticDisableChannelEnabled = true
