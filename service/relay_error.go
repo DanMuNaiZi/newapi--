@@ -1,6 +1,8 @@
 package service
 
 import (
+	"net/http"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -40,6 +42,9 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 	if retryTimes <= 0 {
 		return PolicyDecision{Action: "stop", Reason: "attempt_budget_exhausted", Source: "global"}
 	}
+	if isReasoningParameterError(err) {
+		return PolicyDecision{Action: "retry", Reason: "reasoning_parameter_unsupported", Source: "upstream"}
+	}
 	code := err.StatusCode
 	if code >= 200 && code < 300 {
 		return PolicyDecision{Action: "stop", Reason: "system_retry_exclusion", Source: "system"}
@@ -54,6 +59,34 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 		return PolicyDecision{Action: "retry", Reason: "retry_status_matched", Source: "global"}
 	}
 	return PolicyDecision{Action: "stop", Reason: "status_not_retryable", Source: "global"}
+}
+
+// isReasoningParameterError identifies the upstream 400 responses that can be
+// recovered by selecting another channel for the same public model alias.
+// Generic client errors stay non-retryable so malformed requests are not sent
+// to multiple upstreams.
+func isReasoningParameterError(err *types.NewAPIError) bool {
+	if err == nil || err.GetOriginalStatusCode() != http.StatusBadRequest || err.GetErrorType() != types.ErrorTypeOpenAIError {
+		return false
+	}
+	openAIError, ok := err.RelayError.(types.OpenAIError)
+	if !ok {
+		return false
+	}
+
+	param := strings.ToLower(strings.TrimSpace(openAIError.Param))
+	if param == "reasoning_effort" || param == "reasoning.effort" {
+		return true
+	}
+	message := strings.ToLower(openAIError.Message)
+	if !strings.Contains(message, "reasoning") || !strings.Contains(message, "effort") {
+		return false
+	}
+	return strings.Contains(message, "unsupported") ||
+		strings.Contains(message, "not supported") ||
+		strings.Contains(message, "unrecognized") ||
+		strings.Contains(message, "unknown parameter") ||
+		strings.Contains(message, "invalid value")
 }
 
 func ShouldRetryRelayError(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) bool {
