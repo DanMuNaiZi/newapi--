@@ -327,7 +327,6 @@ func TestOpenAIReasoningEffortPreservesUserSelectedLevel(t *testing.T) {
 			chatInfo := &relaycommon.RelayInfo{
 				OriginModelName: modelName,
 				RelayFormat:     types.RelayFormatOpenAI,
-				ChannelType:     constant.ChannelTypeOpenAI,
 				ChannelMeta: &relaycommon.ChannelMeta{
 					ChannelType:       constant.ChannelTypeOpenAI,
 					UpstreamModelName: modelName,
@@ -346,7 +345,6 @@ func TestOpenAIReasoningEffortPreservesUserSelectedLevel(t *testing.T) {
 			responsesInfo := &relaycommon.RelayInfo{
 				OriginModelName: modelName,
 				RelayFormat:     types.RelayFormatOpenAIResponses,
-				ChannelType:     constant.ChannelTypeOpenAI,
 				ChannelMeta: &relaycommon.ChannelMeta{
 					ChannelType:       constant.ChannelTypeOpenAI,
 					UpstreamModelName: modelName,
