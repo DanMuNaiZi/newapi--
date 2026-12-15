@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
@@ -54,7 +55,7 @@ func TestCanvasGrantSessionAndRelayBoundary(t *testing.T) {
 func exerciseCanvasGrant(t *testing.T) {
 	t.Helper()
 	require.NoError(t, i18n.Init())
-	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.UserAccessToken{}, &model.AuditLog{}, &model.Option{}, &model.Channel{}))
+	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.UserAccessToken{}, &model.AuditLog{}, &model.Option{}, &model.Channel{}, &model.Task{}))
 	db := model.DB
 	model.DB = model.DB.Begin()
 	model.LOG_DB = model.DB
@@ -86,6 +87,18 @@ func exerciseCanvasGrant(t *testing.T) {
 	engine := gin.New()
 	SetApiRouter(engine)
 	SetRelayRouter(engine)
+	SetTaskPluginProtocolRouter(engine)
+	source, err := plugins.Source("xai")
+	require.NoError(t, err)
+	registry := jsplugin.NewRegistry()
+	_, err = registry.RegisterFactory(source, jsplugin.Options{Key: "xai"})
+	require.NoError(t, err)
+	require.NoError(t, registry.SetGenerationPreparer(newPluginGenerationBuilder(engine.Routes(), nil, productionPluginRouteHandlers).prepare))
+	require.Empty(t, registry.RoutingErrors())
+	previousRegistry := defaultPluginDispatcher.registry
+	defaultPluginDispatcher.registry = registry
+	t.Cleanup(func() { defaultPluginDispatcher.registry = previousRegistry })
+	engine.NoRoute(defaultPluginDispatcher.dispatch)
 	engine.GET("/v1/canvas-test", middleware.TokenAuth(), func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"user_id":           c.GetInt("id"),
@@ -206,6 +219,49 @@ func exerciseCanvasGrant(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, send(http.MethodPost, "/api/canvas/introspect", ownerSession.AccessToken, "").Code)
 	assert.Equal(t, http.StatusUnauthorized, send(http.MethodPost, "/api/canvas/introspect", grant, grant).Code)
 
+	const nativeVideoPath = "/v1/videos/task_canvas_owner"
+	t.Run("native video query", func(t *testing.T) {
+		for taskID, userID := range map[string]int{"task_canvas_owner": owner.Id, "task_canvas_other": other.Id} {
+			task := model.Task{
+				TaskID:     taskID,
+				Platform:   constant.TaskPlatform("xai"),
+				UserId:     userID,
+				Status:     model.TaskStatusSuccess,
+				Progress:   "100%",
+				Properties: model.Properties{OriginModelName: "grok-imagine-video"},
+				PrivateData: model.TaskPrivateData{
+					UpstreamTaskID: "private-xai-id",
+					Execution: &model.TaskExecutionSnapshot{
+						RequestPath: "/v1/videos/generations",
+						TaskPlugin:  &model.TaskPluginSnapshot{Key: "xai"},
+					},
+				},
+			}
+			task.SetData(map[string]any{
+				"request_id": "private-xai-id",
+				"status":     "done",
+				"video":      map[string]any{"url": "https://cdn.example.test/fixture.mp4", "duration": 8},
+			})
+			require.NoError(t, model.DB.Create(&task).Error)
+		}
+
+		result := send(http.MethodGet, nativeVideoPath, "", grant)
+		require.Equal(t, http.StatusOK, result.Code, result.Body.String())
+		var response map[string]any
+		require.NoError(t, common.Unmarshal(result.Body.Bytes(), &response))
+		assert.Equal(t, "done", response["status"])
+		assert.Contains(t, result.Body.String(), "https://cdn.example.test/fixture.mp4")
+		assert.NotContains(t, result.Body.String(), "private-xai-id")
+		otherResult := send(http.MethodGet, "/v1/videos/task_canvas_other", "", grant)
+		assert.Equal(t, http.StatusBadRequest, otherResult.Code)
+		assert.Contains(t, otherResult.Body.String(), "task_not_exist")
+		assert.Equal(t, http.StatusUnauthorized, send(http.MethodGet, nativeVideoPath, "", "").Code)
+		assert.Equal(t, http.StatusUnauthorized, send(http.MethodGet, nativeVideoPath, ownerKey.Key, grant).Code)
+		assert.Equal(t, http.StatusUnauthorized, send(http.MethodGet, nativeVideoPath, "", grant, "X-Canvas-Grant", grant).Code)
+		assert.Equal(t, http.StatusUnauthorized, send(http.MethodGet, "/xai"+nativeVideoPath, "", grant).Code)
+		assert.Equal(t, http.StatusOK, send(http.MethodGet, nativeVideoPath, ownerKey.Key, "").Code)
+	})
+
 	const tokenPrefix = "canvas_grant_"
 	raw, ok := strings.CutPrefix(grant, tokenPrefix)
 	require.True(t, ok)
@@ -245,6 +301,7 @@ func exerciseCanvasGrant(t *testing.T) {
 			invalid, err := fixture.SignedString(signer.Sum(nil))
 			require.NoError(t, err)
 			assert.Equal(t, http.StatusUnauthorized, send(http.MethodPost, "/api/canvas/introspect", tokenPrefix+invalid, "").Code)
+			assert.Equal(t, http.StatusUnauthorized, send(http.MethodGet, nativeVideoPath, "", tokenPrefix+invalid).Code)
 		})
 	}
 	require.NoError(t, model.DB.Model(&ownerKey).Update("allow_ips", "192.0.2.155").Error)
@@ -261,6 +318,7 @@ func exerciseCanvasGrant(t *testing.T) {
 	require.True(t, revoked)
 	assert.Equal(t, http.StatusUnauthorized, send(http.MethodPost, "/api/canvas/introspect", grant, "").Code)
 	assert.Equal(t, http.StatusUnauthorized, send(http.MethodGet, "/v1/models", "", grant).Code)
+	assert.Equal(t, http.StatusUnauthorized, send(http.MethodGet, nativeVideoPath, "", grant).Code)
 }
 
 func TestListModelsSupportsOpenAIAndGeminiAuthentication(t *testing.T) {
