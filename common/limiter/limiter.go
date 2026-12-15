@@ -20,24 +20,22 @@ type RedisLimiter struct {
 }
 
 var (
-	instance *RedisLimiter
-	once     sync.Once
+	scriptSHA string
+	once      sync.Once
 )
 
 func New(ctx context.Context, r *redis.Client) *RedisLimiter {
 	once.Do(func() {
-		// 预加载脚本
+		// Only the script digest is shared. A replacement Redis client may
+		// need the NOSCRIPT fallback in Allow to populate its own cache.
 		limitSHA, err := r.ScriptLoad(ctx, rateLimitScript).Result()
 		if err != nil {
 			common.SysLog(common.LogText("Failed to load rate limit script: %v", err))
 		}
-		instance = &RedisLimiter{
-			client:         r,
-			limitScriptSHA: limitSHA,
-		}
+		scriptSHA = limitSHA
 	})
 
-	return instance
+	return &RedisLimiter{client: r, limitScriptSHA: scriptSHA}
 }
 
 func (rl *RedisLimiter) Allow(ctx context.Context, key string, opts ...Option) (bool, error) {

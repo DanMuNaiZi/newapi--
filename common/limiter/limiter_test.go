@@ -2,7 +2,6 @@ package limiter
 
 import (
 	"context"
-	"sync"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
@@ -14,22 +13,12 @@ import (
 func useLimiterMiniRedis(t *testing.T) (*miniredis.Miniredis, *redis.Client) {
 	t.Helper()
 
-	previousInstance := instance
-
 	redisServer := miniredis.RunT(t)
 	redisClient := redis.NewClient(&redis.Options{Addr: redisServer.Addr()})
 	require.NoError(t, redisClient.Ping(context.Background()).Err())
 
-	instance = nil
-	once = sync.Once{}
-
 	t.Cleanup(func() {
 		_ = redisClient.Close()
-		instance = previousInstance
-		once = sync.Once{}
-		if previousInstance != nil {
-			once.Do(func() {})
-		}
 	})
 
 	return redisServer, redisClient
@@ -77,4 +66,12 @@ func TestAllowFallsBackToEvalAfterScriptFlush(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, exists, 1)
 	assert.True(t, exists[0])
+
+	// Replacing a closed Redis client must not break model rate limits.
+	require.NoError(t, redisClient.Close())
+	_, replacement := useLimiterMiniRedis(t)
+	allowed, err = New(ctx, replacement).Allow(ctx, "rateLimit:test-after-flush",
+		WithCapacity(60), WithRate(1), WithRequested(60))
+	require.NoError(t, err)
+	assert.True(t, allowed)
 }
