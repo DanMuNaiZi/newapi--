@@ -22,6 +22,7 @@ import (
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/plugins"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/gin-gonic/gin"
@@ -33,6 +34,15 @@ import (
 )
 
 func TestCanvasGrantSessionAndRelayBoundary(t *testing.T) {
+	runCanvasDatabaseTests(t, exerciseCanvasGrant)
+}
+
+func TestCanvasBoardSharingPermissions(t *testing.T) {
+	runCanvasDatabaseTests(t, exerciseCanvasBoardSharing)
+}
+
+func runCanvasDatabaseTests(t *testing.T, exercise func(*testing.T)) {
+	t.Helper()
 	for _, database := range []struct{ name, env string }{
 		{name: "sqlite"},
 		{name: "mysql", env: "TEST_MYSQL_DSN"},
@@ -47,15 +57,16 @@ func TestCanvasGrantSessionAndRelayBoundary(t *testing.T) {
 				}
 			}
 			setupRelayRouterTestDBWithDSN(t, dsn)
-			exerciseCanvasGrant(t)
+			exercise(t)
 		})
 	}
 }
 
-func exerciseCanvasGrant(t *testing.T) {
+func beginCanvasTest(t *testing.T, tables ...any) {
 	t.Helper()
 	require.NoError(t, i18n.Init())
-	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.UserAccessToken{}, &model.AuditLog{}, &model.Option{}, &model.Channel{}, &model.Task{}))
+	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.UserAccessToken{}, &model.AuditLog{}))
+	require.NoError(t, model.DB.AutoMigrate(tables...))
 	db := model.DB
 	model.DB = model.DB.Begin()
 	model.LOG_DB = model.DB
@@ -65,6 +76,11 @@ func exerciseCanvasGrant(t *testing.T) {
 		model.DB = db
 		model.LOG_DB = db
 	})
+}
+
+func exerciseCanvasGrant(t *testing.T) {
+	t.Helper()
+	beginCanvasTest(t, &model.Option{}, &model.Channel{}, &model.Task{})
 	const origin = "https://canvas.example.test"
 	t.Setenv("CANVAS_ORIGIN", origin)
 	owner := model.User{Username: "canvas-owner", AffCode: "canvas-owner", Role: common.RoleRootUser, Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1}
@@ -321,6 +337,131 @@ func exerciseCanvasGrant(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, send(http.MethodGet, nativeVideoPath, "", grant).Code)
 }
 
+func issueCanvasBoardGrant(t *testing.T, engine *gin.Engine, userID int) string {
+	t.Helper()
+	session, err := service.CreateLoginSession(userID, "password", "127.0.0.1", "fixture")
+	require.NoError(t, err)
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/user/canvas/grant", nil)
+	req.Header.Set("Authorization", "Bearer "+session.AccessToken)
+	engine.ServeHTTP(rr, req)
+	require.Equal(t, http.StatusOK, rr.Code)
+	var grant struct{ Data service.CanvasGrant }
+	require.NoError(t, common.Unmarshal(rr.Body.Bytes(), &grant))
+	require.NotEmpty(t, grant.Data.Token)
+	return grant.Data.Token
+}
+
+func exerciseCanvasBoardSharing(t *testing.T) {
+	t.Helper()
+	beginCanvasTest(t, &model.CasbinRule{}, &model.AuthzRole{}, &model.CanvasBoard{}, &model.CanvasBoardMember{},
+		&model.CanvasBoardGrant{}, &model.CanvasGeneration{}, &model.UserSubscription{})
+	common.IsMasterNode = true
+	require.NoError(t, authz.Init(model.DB))
+	const internal = "local-fixture-canvas-secret-1234567890123456"
+	t.Setenv("CANVAS_ORIGIN", "https://canvas.example.test")
+	t.Setenv("CANVAS_INTERNAL_SECRET", internal)
+	engine := gin.New()
+	SetApiRouter(engine)
+	users := make(map[int]model.User)
+	grants := make(map[int]string)
+	for _, role := range []int{common.RoleRootUser, common.RoleAdminUser, common.RoleAuthorizedAdmin, common.RoleCommonUser} {
+		name := "sharing-" + strconv.Itoa(role)
+		user := model.User{Username: name, AffCode: name, Role: role, Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1}
+		require.NoError(t, model.DB.Create(&user).Error)
+		users[role] = user
+		grants[role] = issueCanvasBoardGrant(t, engine, user.Id)
+	}
+	const path = "/api/canvas/internal/boards"
+	request := func(role int, action model.CanvasBoardAction, want int) string {
+		t.Helper()
+		payload, err := common.Marshal(action)
+		require.NoError(t, err)
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(payload))
+		req.Header.Set("Authorization", "Bearer "+grants[role])
+		req.Header.Set("X-Canvas-Internal-Secret", internal)
+		out := httptest.NewRecorder()
+		engine.ServeHTTP(out, req)
+		require.Equal(t, want, out.Code, "%s: %s", action.Action, out.Body.String())
+		if want == http.StatusForbidden {
+			assert.Contains(t, out.Body.String(), `"code":"CANVAS_SHARING_FORBIDDEN"`)
+		}
+		return out.Body.String()
+	}
+	const member = common.RoleCommonUser
+	const delegate = common.RoleAuthorizedAdmin
+	create := model.CanvasBoardAction{Action: "create", SourceProjectId: "private-project", Title: "Share"}
+	request(member, create, http.StatusForbidden)
+	request(delegate, create, http.StatusForbidden)
+	var count int64
+	require.NoError(t, model.DB.Model(&model.CanvasBoard{}).Where("source_project_id = ?", create.SourceProjectId).Count(&count).Error)
+	require.Zero(t, count)
+	list := model.CanvasBoardAction{Action: "list"}
+	assert.Contains(t, request(member, list, http.StatusOK), `"canManageSharing":false`)
+	assert.Contains(t, request(common.RoleRootUser, create, http.StatusOK), `"canManageSharing":true`)
+	assert.Contains(t, request(common.RoleAdminUser, create, http.StatusOK), `"canManageSharing":true`)
+
+	setSharing := func(allow bool) {
+		t.Helper()
+		require.NoError(t, authz.SetUserPermissionsForRole(users[delegate].Id, delegate, authz.PermissionsMap{
+			authz.ResourceCanvas: {authz.ActionOperate: allow},
+		}))
+	}
+	setSharing(true)
+	var created struct{ Data model.CanvasBoardView }
+	require.NoError(t, common.UnmarshalJsonStr(request(delegate, create, http.StatusOK), &created))
+	id := created.Data.Id
+	require.NotEmpty(t, id)
+	assert.False(t, created.Data.CanConfigureBilling)
+	request(delegate, model.CanvasBoardAction{Action: "activate", Id: id}, http.StatusOK)
+	request(delegate, model.CanvasBoardAction{Action: "billing.set", Id: id, Enabled: common.GetPointer(true)}, http.StatusNotFound)
+	members := model.CanvasBoardAction{Action: "members", Id: id}
+	request(common.RoleAdminUser, members, http.StatusNotFound)
+	request(common.RoleRootUser, members, http.StatusNotFound)
+	assignment := model.CanvasBoardAction{Action: "member.put", Id: id, SubjectKind: "group", Subject: "default", Role: "viewer"}
+	request(delegate, assignment, http.StatusOK)
+	assert.Contains(t, request(member, list, http.StatusOK), `"role":"viewer"`)
+	edit := model.CanvasBoardAction{Action: "patch", Id: id, Title: "Updated"}
+	request(member, edit, http.StatusNotFound)
+	assignment.SubjectKind, assignment.Subject, assignment.Role = "user", strconv.Itoa(users[member].Id), "editor"
+	request(delegate, assignment, http.StatusOK)
+	request(member, edit, http.StatusOK)
+	request(member, model.CanvasBoardAction{Action: "grant.self", Id: id}, http.StatusOK)
+	assignment.Role = "manager"
+	request(delegate, assignment, http.StatusOK)
+	request(member, members, http.StatusForbidden)
+	request(member, assignment, http.StatusForbidden)
+	request(delegate, members, http.StatusOK)
+
+	generation := model.CanvasGeneration{BoardId: id, ActorId: users[member].Id, RequestId: uuid.NewString(), Status: model.CanvasGenerationSettled}
+	require.NoError(t, model.DB.Create(&generation).Error)
+	history := func() string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, path+"/"+id+"/generations", nil)
+		req.Header.Set("Authorization", "Bearer "+grants[delegate])
+		req.Header.Set("X-Canvas-Internal-Secret", internal)
+		out := httptest.NewRecorder()
+		engine.ServeHTTP(out, req)
+		require.Equal(t, http.StatusOK, out.Code)
+		return out.Body.String()
+	}
+	assert.Contains(t, history(), generation.RequestId)
+	setSharing(false)
+	assert.NotContains(t, history(), generation.RequestId)
+	assert.Contains(t, request(delegate, list, http.StatusOK), `"canManageSharing":false`)
+	for _, action := range []string{"create", "activate", "delete", "source", "sources", "members", "member.put", "member.delete",
+		"grant.put", "grant.delete", "billing.set", "generation.resolve"} {
+		request(delegate, model.CanvasBoardAction{Action: action, Id: id}, http.StatusForbidden)
+	}
+	request(delegate, model.CanvasBoardAction{Action: "resolve", Id: id}, http.StatusOK)
+	request(delegate, edit, http.StatusOK)
+	var denied model.AuditLog
+	require.NoError(t, model.LOG_DB.Where("user_id = ? AND action = ?", users[delegate].Id, "canvas.board.sharing.denied").Last(&denied).Error)
+	assert.Equal(t, delegate, denied.ActorRole)
+	assert.Equal(t, http.StatusForbidden, denied.Status)
+	assert.False(t, denied.Success)
+}
+
 func TestListModelsSupportsOpenAIAndGeminiAuthentication(t *testing.T) {
 	setupRelayRouterTestDB(t)
 
@@ -567,20 +708,7 @@ func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *tes
 	engine := gin.New()
 	engine.Use(middleware.RequestId())
 	SetApiRouter(engine)
-	issueGrant := func(userID int) string {
-		session, err := service.CreateLoginSession(userID, "password", "127.0.0.1", "fixture")
-		require.NoError(t, err)
-		rr := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/api/user/canvas/grant", nil)
-		req.Header.Set("Authorization", "Bearer "+session.AccessToken)
-		engine.ServeHTTP(rr, req)
-		require.Equal(t, 200, rr.Code, rr.Body.String())
-		var grant struct{ Data service.CanvasGrant }
-		require.NoError(t, common.Unmarshal(rr.Body.Bytes(), &grant))
-		require.NotEmpty(t, grant.Data.Token)
-		return grant.Data.Token
-	}
-	grant := issueGrant(actor.Id)
+	grant := issueCanvasBoardGrant(t, engine, actor.Id)
 	modelsRequest := httptest.NewRequest(http.MethodGet, "/api/canvas/internal/boards/"+board.Id+"/models", nil)
 	modelsRequest.Header.Set("Authorization", "Bearer "+grant)
 	modelsRequest.Header.Set("X-Canvas-Internal-Secret", internal)
@@ -595,7 +723,7 @@ func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *tes
 	chatToken := model.Token{UserId: actor.Id, Name: "canvas-chat-only", Key: "canvaschatonlytokenlocalfixture", Status: common.TokenStatusEnabled,
 		ExpiredTime: -1, UnlimitedQuota: true, ModelLimitsEnabled: true, ModelLimits: "board-fixture-chat"}
 	require.NoError(t, model.DB.Create(&chatToken).Error)
-	grant = issueGrant(actor.Id)
+	grant = issueCanvasBoardGrant(t, engine, actor.Id)
 	ordinaryToken, err := service.ResolveCanvasRelayToken(grant)
 	require.NoError(t, err)
 	assert.Equal(t, chatToken.Id, ordinaryToken.Id)
@@ -651,7 +779,7 @@ func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *tes
 	assert.Equal(t, "wallet", quote.Error.Source)
 	assert.EqualValues(t, 5000, quote.Error.MaxQuota)
 	require.Equal(t, http.StatusConflict, request(grant, internal, second, quote.Error.Confirmation, `{"model":"board-fixture-image","prompt":"changed"}`).Code)
-	otherSession := issueGrant(actor.Id)
+	otherSession := issueCanvasBoardGrant(t, engine, actor.Id)
 	out = request(otherSession, internal, second, quote.Error.Confirmation, body)
 	require.Equal(t, http.StatusPaymentRequired, out.Code, out.Body.String())
 	assert.EqualValues(t, 1, providerCalls.Load())
@@ -705,7 +833,7 @@ func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *tes
 	require.NoError(t, model.DB.First(sub, sub.Id).Error)
 	assert.EqualValues(t, 10_000, sub.AmountUsed)
 	assert.EqualValues(t, 5, providerCalls.Load())
-	ownerGrant := issueGrant(owner.Id)
+	ownerGrant := issueCanvasBoardGrant(t, engine, owner.Id)
 	resolve := func(credential, id, resolution string) *httptest.ResponseRecorder {
 		payload, err := common.Marshal(model.CanvasBoardAction{Action: "generation.resolve", Id: board.Id, UserId: actor.Id, RequestId: id, Resolution: resolution})
 		require.NoError(t, err)
@@ -716,7 +844,7 @@ func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *tes
 		engine.ServeHTTP(out, req)
 		return out
 	}
-	require.Equal(t, http.StatusNotFound, resolve(grant, uncertain, "release").Code)
+	require.Equal(t, http.StatusForbidden, resolve(grant, uncertain, "release").Code)
 	out = resolve(ownerGrant, uncertain, "release")
 	require.Equal(t, http.StatusOK, out.Code, out.Body.String())
 	assert.Equal(t, http.StatusConflict, resolve(ownerGrant, uncertain, "release").Code)

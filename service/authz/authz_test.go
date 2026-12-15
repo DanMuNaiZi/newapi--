@@ -78,6 +78,23 @@ func TestInitOnSlaveOnlyLoadsPolicies(t *testing.T) {
 	assert.False(t, Can(2, common.RoleAdminUser, ChannelRead))
 }
 
+func TestCanvasSharingPermissionCanBeDelegatedAndRevoked(t *testing.T) {
+	db := newAuthzTestDB(t)
+	require.NoError(t, Init(db))
+
+	assert.True(t, Can(1, common.RoleRootUser, CanvasOperate))
+	assert.True(t, Can(2, common.RoleAdminUser, CanvasOperate))
+	assert.False(t, Can(3, common.RoleCommonUser, CanvasOperate))
+	assert.False(t, Can(4, common.RoleAuthorizedAdmin, CanvasOperate))
+
+	for _, grant := range []bool{true, false} {
+		require.NoError(t, SetUserPermissionsForRole(4, common.RoleAuthorizedAdmin, PermissionsMap{
+			ResourceCanvas: {ActionOperate: grant},
+		}))
+		assert.Equal(t, grant, Can(4, common.RoleAuthorizedAdmin, CanvasOperate))
+	}
+}
+
 func TestLegacyScopedPoliciesDoNotExpandPermissions(t *testing.T) {
 	for _, master := range []bool{true, false} {
 		name := "master"
