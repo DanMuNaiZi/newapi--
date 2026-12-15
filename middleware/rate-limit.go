@@ -196,6 +196,15 @@ func CanvasIntrospectionRateLimit() gin.HandlerFunc {
 	return defNext
 }
 
+// Canvas polls existing video tasks on the user's behalf. Give those reads
+// their own per-account API budget, independent of model submissions.
+func CanvasVideoQueryRateLimit() gin.HandlerFunc {
+	if common.GlobalApiRateLimitEnable {
+		return userRateLimitFactory(common.GlobalApiRateLimitNum, common.GlobalApiRateLimitDuration, "canvas-video-query")
+	}
+	return defNext
+}
+
 func CriticalRateLimit() func(c *gin.Context) {
 	if common.CriticalRateLimitEnable {
 		return rateLimitFactory(common.CriticalRateLimitNum, common.CriticalRateLimitDuration, "CT")

@@ -154,6 +154,7 @@ func productionPluginRouteHandlers(generation *jsplugin.RoutingGeneration, group
 		)
 	}
 	tokenAuth := middleware.TokenAuth()
+	rateLimit := middleware.ModelRequestRateLimit()
 	// Only path-based native video queries can reuse the host video route's
 	// Canvas authentication. Queries still look up the task under this user.
 	if group.Method == http.MethodGet && group.Shape == "/v1/videos/:" &&
@@ -173,13 +174,23 @@ func productionPluginRouteHandlers(generation *jsplugin.RoutingGeneration, group
 			common.SetContextKey(c, constant.ContextKeyTokenGroup, identity.tokenGroup)
 			c.Next()
 		}
+		modelLimit := rateLimit
+		queryLimit := middleware.CanvasVideoQueryRateLimit()
+		rateLimit = func(c *gin.Context) {
+			state, _ := c.Request.Context().Value(pluginDispatchStateKey{}).(*pluginDispatchState)
+			if state != nil && state.canvasVideoQuery != nil {
+				queryLimit(c)
+				return
+			}
+			modelLimit(c)
+		}
 	}
 	return []gin.HandlerFunc{
 		pinRoute,
 		middleware.NativeRouteCredential(keys...),
 		tokenAuth,
 		middleware.SystemPerformanceCheck(),
-		middleware.ModelRequestRateLimit(),
+		rateLimit,
 		middleware.PrepareTaskPluginRoute(),
 		middleware.Distribute(),
 		controller.RelayTask,

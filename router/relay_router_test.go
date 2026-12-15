@@ -23,9 +23,12 @@ import (
 	"github.com/QuantumNous/new-api/plugins"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
+	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
+	"github.com/alicebob/miniredis/v2"
 	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis/v8"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -276,6 +279,40 @@ func exerciseCanvasGrant(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, send(http.MethodGet, nativeVideoPath, "", grant, "X-Canvas-Grant", grant).Code)
 		assert.Equal(t, http.StatusUnauthorized, send(http.MethodGet, "/xai"+nativeVideoPath, "", grant).Code)
 		assert.Equal(t, http.StatusOK, send(http.MethodGet, nativeVideoPath, ownerKey.Key, "").Code)
+
+		t.Run("polling has a separate account limit", func(t *testing.T) {
+			redisServer := miniredis.RunT(t)
+			client := redis.NewClient(&redis.Options{Addr: redisServer.Addr()})
+			redisEnabled, rdb := common.RedisEnabled, common.RDB
+			apiEnabled, apiCount, apiDuration := common.GlobalApiRateLimitEnable, common.GlobalApiRateLimitNum, common.GlobalApiRateLimitDuration
+			enabled, total, success := setting.ModelRequestRateLimitEnabled, setting.ModelRequestRateLimitCount, setting.ModelRequestRateLimitSuccessCount
+			duration := setting.ModelRequestRateLimitDurationMinutes
+			t.Cleanup(func() {
+				common.RedisEnabled, common.RDB = redisEnabled, rdb
+				common.GlobalApiRateLimitEnable, common.GlobalApiRateLimitNum, common.GlobalApiRateLimitDuration = apiEnabled, apiCount, apiDuration
+				setting.ModelRequestRateLimitEnabled, setting.ModelRequestRateLimitCount, setting.ModelRequestRateLimitSuccessCount = enabled, total, success
+				setting.ModelRequestRateLimitDurationMinutes = duration
+				require.NoError(t, client.Close())
+			})
+			common.RedisEnabled, common.RDB = true, client
+			common.GlobalApiRateLimitEnable, common.GlobalApiRateLimitNum, common.GlobalApiRateLimitDuration = true, 2, 60
+			setting.ModelRequestRateLimitEnabled, setting.ModelRequestRateLimitCount, setting.ModelRequestRateLimitSuccessCount = true, 1, 1
+			setting.ModelRequestRateLimitDurationMinutes = 1
+			require.NoError(t, registry.SetGenerationPreparer(newPluginGenerationBuilder(engine.Routes(), nil, productionPluginRouteHandlers).prepare))
+
+			for range 2 {
+				poll := send(http.MethodGet, nativeVideoPath, "", grant)
+				require.Equal(t, http.StatusOK, poll.Code, poll.Body.String())
+			}
+			limited := send(http.MethodGet, nativeVideoPath, "", grant)
+			assert.Equal(t, http.StatusTooManyRequests, limited.Code)
+			assert.Equal(t, "60", limited.Header().Get("Retry-After"))
+			// The same native path with ordinary token authentication still uses the model budget.
+			assert.Equal(t, http.StatusOK, send(http.MethodGet, nativeVideoPath, ownerKey.Key, "").Code)
+			assert.Equal(t, http.StatusTooManyRequests, send(http.MethodGet, nativeVideoPath, ownerKey.Key, "").Code)
+			redisServer.FastForward(time.Minute)
+			assert.Equal(t, http.StatusOK, send(http.MethodGet, nativeVideoPath, "", grant).Code)
+		})
 	})
 
 	const tokenPrefix = "canvas_grant_"
