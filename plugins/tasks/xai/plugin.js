@@ -74,7 +74,7 @@ export const meta = {
     en: "xAI Grok Imagine video generation (text-to-video, image-to-video, reference-to-video, video editing, and video extension)",
     zh: "xAI Grok Imagine 视频生成（文生视频、图生视频、参考生视频、视频编辑、视频延长）",
   },
-  version: "1.2.0",
+  version: "1.2.1",
   author: { name: "QuantumNous" },
   channelTypes: [48], // xAI-type channels serve the video API with the same key
   baseUrl: "https://api.x.ai",
@@ -330,8 +330,10 @@ function chargedFailure(data) {
   return Boolean(usage && Number(usage.cost_in_usd_ticks) > 0);
 }
 
+const moderationReason = "The generated video was blocked by content moderation.";
+
 function moderationNotice(data) {
-  if (filteredOutput(data)) return "The generated video was blocked by content moderation.";
+  if (filteredOutput(data)) return moderationReason;
   if (!chargedFailure(data)) return "";
   const error = plainObject(data.error);
   return error && trimmed(error.message) ? trimmed(error.message) : "The request was blocked by content moderation.";
@@ -434,6 +436,10 @@ export const native = {
   // 202 as xAI does.
   videoStatus: function (ctx, task) {
     const data = plainObject(task.data);
+    // The host strips the raw HTTP error envelope from failed task views.
+    if (task.status === "FAILURE" && task.fail_reason === moderationReason) {
+      return { status: "failed", error: { code: "imagine:content-moderated", message: moderationReason } };
+    }
     // The poller can fail a task whose last snapshot was still pending.
     if (data && typeof data.status === "string" && !(task.status === "FAILURE" && data.status === "pending")) {
       const output = Object.assign({}, data);
@@ -507,6 +513,11 @@ export function parseTaskResult(ctx, body, response) {
   // xAI answers 202 while the video renders.
   if (!data && response && response.status === 202) return { status: "IN_PROGRESS" };
   const status = data ? data.status : undefined;
+  // This HTTP error envelope has no video status. End the poll immediately
+  // with the same refund as a failed lookup, even when it reports vendor cost.
+  if (response && response.status === 400 && status === undefined && data && data.code === "imagine:content-moderated") {
+    return { status: "FAILURE", reason: moderationReason };
+  }
   if (status === "pending") {
     const result = { status: "IN_PROGRESS" };
     const progress = Number(data.progress);

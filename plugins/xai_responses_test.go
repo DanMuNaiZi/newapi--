@@ -461,6 +461,23 @@ func TestXAIVideoRequests(t *testing.T) {
 // running this plugin reads the native status as charged too.
 func TestXAIModeratedTaskPresentation(t *testing.T) {
 	plugin := newXAIPlugin(t)
+	rejected := map[string]any{
+		"code": "imagine:content-moderated", "error": "Generated video rejected by content moderation.",
+		"usage": map[string]any{"cost_in_usd_ticks": float64(8500000000)},
+	}
+	result, err := callXAI(t, plugin, []string{"parseTaskResult"}, map[string]any{}, rejected, map[string]any{"status": 400})
+	require.NoError(t, err)
+	require.Equal(t, "FAILURE", result["status"])
+	assert.Equal(t, "The generated video was blocked by content moderation.", result["reason"])
+	rejection, err := callXAI(t, plugin, []string{"native", "videoStatus"}, map[string]any{}, map[string]any{
+		"task_id": "task_public", "status": result["status"], "fail_reason": result["reason"],
+	})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"status": "failed", "error": map[string]any{"code": "imagine:content-moderated", "message": result["reason"]}}, rejection)
+	other, err := callXAI(t, plugin, []string{"parseTaskResult"}, map[string]any{}, map[string]any{"code": "unknown"}, map[string]any{"status": 400})
+	require.NoError(t, err)
+	assert.Equal(t, "UNKNOWN", other["status"])
+
 	billedFailure := map[string]any{
 		"status": "failed", "error": map[string]any{"code": "invalid_argument", "message": "Content blocked by moderation"},
 		"usage": map[string]any{"cost_in_usd_ticks": float64(500000000)},
