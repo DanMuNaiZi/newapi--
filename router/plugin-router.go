@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,11 +27,18 @@ import (
 type pluginDispatchStateKey struct{}
 
 type pluginDispatchState struct {
-	generation *jsplugin.RoutingGeneration
-	hit        atomic.Bool
-	writer     *gatedResponseWriter
-	requestID  string
-	language   string
+	generation       *jsplugin.RoutingGeneration
+	hit              atomic.Bool
+	writer           *gatedResponseWriter
+	requestID        string
+	language         string
+	canvasVideoQuery *canvasVideoQueryIdentity
+}
+
+type canvasVideoQueryIdentity struct {
+	userID     int
+	userGroup  string
+	tokenGroup string
 }
 
 func (s *pluginDispatchState) markHit() {
@@ -145,10 +153,31 @@ func productionPluginRouteHandlers(generation *jsplugin.RoutingGeneration, group
 			c.Writer.Status(),
 		)
 	}
+	tokenAuth := middleware.TokenAuth()
+	// Only path-based native video queries can reuse the host video route's
+	// Canvas authentication. Queries still look up the task under this user.
+	if group.Method == http.MethodGet && group.Shape == "/v1/videos/:" &&
+		!slices.ContainsFunc(group.Bindings, func(candidate jsplugin.RouteBinding) bool {
+			return candidate.Route.Type != jsplugin.RouteTypeQuery || candidate.Route.TaskIDInQuery()
+		}) {
+		auth := tokenAuth
+		tokenAuth = func(c *gin.Context) {
+			state, _ := c.Request.Context().Value(pluginDispatchStateKey{}).(*pluginDispatchState)
+			if state == nil || state.canvasVideoQuery == nil {
+				auth(c)
+				return
+			}
+			identity := state.canvasVideoQuery
+			common.SetContextKey(c, constant.ContextKeyUserId, identity.userID)
+			common.SetContextKey(c, constant.ContextKeyUserGroup, identity.userGroup)
+			common.SetContextKey(c, constant.ContextKeyTokenGroup, identity.tokenGroup)
+			c.Next()
+		}
+	}
 	return []gin.HandlerFunc{
 		pinRoute,
 		middleware.NativeRouteCredential(keys...),
-		middleware.TokenAuth(),
+		tokenAuth,
 		middleware.SystemPerformanceCheck(),
 		middleware.ModelRequestRateLimit(),
 		middleware.PrepareTaskPluginRoute(),
@@ -437,14 +466,18 @@ func (d *pluginRouteDispatcher) dispatch(c *gin.Context) {
 		c.Next()
 		return
 	}
+	d.dispatchGeneration(c, generation, nil)
+}
 
+func (d *pluginRouteDispatcher) dispatchGeneration(c *gin.Context, generation *jsplugin.RoutingGeneration, identity *canvasVideoQueryIdentity) {
 	previousTag, hadPreviousTag := c.Get(middleware.RouteTagKey)
 	c.Set(middleware.RouteTagKey, "relay")
 	originalContext := c.Request.Context()
 	state := &pluginDispatchState{
-		generation: generation,
-		requestID:  c.GetString(common.RequestIdKey),
-		language:   c.GetString(string(constant.ContextKeyLanguage)),
+		generation:       generation,
+		requestID:        c.GetString(common.RequestIdKey),
+		language:         c.GetString(string(constant.ContextKeyLanguage)),
+		canvasVideoQuery: identity,
 	}
 	gatedWriter := newGatedResponseWriter(c.Writer)
 	state.writer = gatedWriter
@@ -478,7 +511,8 @@ func (d *pluginRouteDispatcher) handOffNativeTaskQuery(c *gin.Context) {
 	if generation == nil || generation.RuntimeHandler() == nil {
 		return
 	}
-	task, exists, err := model.GetByTaskId(c.GetInt("id"), c.Param("task_id"))
+	userID := c.GetInt("id")
+	task, exists, err := model.GetByTaskId(userID, c.Param("task_id"))
 	if err != nil || !exists || task.PrivateData.Execution == nil || task.PrivateData.Execution.TaskPlugin == nil {
 		return
 	}
@@ -498,7 +532,15 @@ func (d *pluginRouteDispatcher) handOffNativeTaskQuery(c *gin.Context) {
 		}
 	}
 	if submittedNatively && queryMatches {
-		d.dispatch(c)
+		var identity *canvasVideoQueryIdentity
+		if userID > 0 && middleware.CanvasRelayAuthorized(c) {
+			identity = &canvasVideoQueryIdentity{
+				userID:     userID,
+				userGroup:  common.GetContextKeyString(c, constant.ContextKeyUserGroup),
+				tokenGroup: common.GetContextKeyString(c, constant.ContextKeyTokenGroup),
+			}
+		}
+		d.dispatchGeneration(c, generation, identity)
 	}
 }
 
