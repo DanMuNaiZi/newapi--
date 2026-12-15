@@ -69,7 +69,22 @@ func CanvasBoardMetadata(c *gin.Context) {
 		writeCanvasBoardError(c, err)
 		return
 	}
-	canConfigureBilling := authz.Can(user.Id, user.Role, authz.SubscriptionOperate)
+	canManageSharing := authz.Can(user.Id, user.Role, authz.CanvasOperate)
+	switch input.Action {
+	case "list", "resolve", "grant.self", "patch":
+		// Existing members can read their own access and edit content under the board ACL.
+	default:
+		if !canManageSharing {
+			model.RecordAuditLog(c, model.AuditLog{
+				UserId: user.Id, ActorRole: user.Role, Category: model.AuditCategorySecurity,
+				Action: "canvas.board.sharing.denied", Status: http.StatusForbidden,
+			})
+			const code = "CANVAS_SHARING_FORBIDDEN"
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "code": code, "error": gin.H{"code": code, "message": code}})
+			return
+		}
+	}
+	canConfigureBilling := canManageSharing && authz.Can(user.Id, user.Role, authz.SubscriptionOperate)
 	result, err := model.ApplyCanvasBoardAction(actor.UserID, canConfigureBilling, input)
 	if err != nil {
 		writeCanvasBoardError(c, err)
@@ -83,7 +98,9 @@ func CanvasBoardMetadata(c *gin.Context) {
 		model.RecordAuditLog(c, model.AuditLog{UserId: actor.UserID, ActorRole: user.Role, Category: model.AuditCategoryOperation, Action: action, Success: true, Status: 200,
 			Other: model.AuditOther{Op: &model.AuditOperation{Action: action, Params: model.AuditFields{"board_id": input.Id, "request_id": input.RequestId, "actor_id": input.UserId}}}})
 	}
-	common.ApiSuccess(c, result)
+	c.JSON(http.StatusOK, gin.H{
+		"success": true, "message": "", "data": result, "canManageSharing": canManageSharing,
+	})
 }
 
 func writeCanvasBoardError(c *gin.Context, err error) {
@@ -120,7 +137,15 @@ func CanvasBoardGenerationStatus(c *gin.Context) {
 		if key.RequestId == "" {
 			items := []model.CanvasGeneration{}
 			query := tx.Select("actor_id", "request_id", "model", "status", "source", "quota", "reserved", "created_at", "updated_at").Where("board_id = ?", key.BoardId)
+			canViewAll := false
 			if model.CanvasCanManage(role) {
+				user, err := model.CanvasBoardActor(tx, key.ActorId)
+				if err != nil {
+					return err
+				}
+				canViewAll = authz.Can(user.Id, user.Role, authz.CanvasOperate)
+			}
+			if canViewAll {
 				query = query.Order("reserved DESC")
 			} else {
 				query = query.Where("actor_id = ?", key.ActorId)

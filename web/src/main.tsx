@@ -21,6 +21,7 @@ import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import ReactDOM from 'react-dom/client'
 
+import { HostedCanvasProvider } from '@/features/chat/components/hosted-canvas-workspace'
 import { installBuildMetadata } from '@/lib/build-metadata'
 import { applyFaviconToDom } from '@/lib/dom-utils'
 import '@/lib/dayjs'
@@ -108,7 +109,9 @@ if (!rootElement.innerHTML) {
         <ThemeProvider>
           <FontProvider>
             <DirectionProvider>
-              <RouterProvider router={router} />
+              <HostedCanvasProvider>
+                <RouterProvider router={router} />
+              </HostedCanvasProvider>
             </DirectionProvider>
           </FontProvider>
         </ThemeProvider>

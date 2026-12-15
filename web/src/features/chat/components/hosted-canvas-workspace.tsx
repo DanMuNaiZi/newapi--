@@ -7,7 +7,10 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
+import { buttonVariants } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { getIframeSandbox } from '@/lib/iframe-sandbox'
 import { requireServerSuccess } from '@/lib/server-error-message'
@@ -44,6 +47,7 @@ export function HostedCanvasSlot({
   src: string
   title: string
 }) {
+  const { t } = useTranslation()
   const attach = useContext(CanvasSlotContext)
   const ref = useRef<HTMLDivElement>(null)
   const userId = useAuthStore((s) => s.auth.user?.id)
@@ -54,10 +58,25 @@ export function HostedCanvasSlot({
       return attach(ref.current, src, title, userId, sid)
     }
   }, [attach, src, title, userId, sid, preview])
+  if (window.parent !== window) {
+    return (
+      <div className='flex h-full items-center justify-center'>
+        <a
+          className={buttonVariants({ variant: 'outline' })}
+          href={location.origin + location.pathname}
+          target='_blank'
+          rel='noopener noreferrer'
+        >
+          {t('Open in new tab')}
+        </a>
+      </div>
+    )
+  }
   return <div ref={ref} className='h-full min-h-0 w-full flex-1' />
 }
 
 export function HostedCanvasProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const userId = useAuthStore((s) => s.auth.user?.id)
   const sid = useAuthStore((s) => s.auth.session?.sid)
@@ -77,6 +96,18 @@ export function HostedCanvasProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (workspace && !owned) setWorkspace(null)
   }, [owned, workspace])
+  // A redirect back to our origin exposes the original iframe element. Stop
+  // before the nested router starts another dashboard session.
+  const frame = window.frameElement
+  if (frame?.hasAttribute('data-hosted-canvas')) {
+    const src = frame.getAttribute('src')
+    return (
+      <ErrorState
+        title={t('Unable to open chat')}
+        onRetry={src ? () => location.replace(src) : undefined}
+      />
+    )
+  }
   return (
     <CanvasSlotContext.Provider value={attach}>
       {children}
@@ -152,6 +183,7 @@ function HostedCanvasFrame({ workspace }: { workspace: Workspace }) {
   return (
     <iframe
       ref={ref}
+      data-hosted-canvas
       src={src}
       title={title}
       hidden={!anchor}

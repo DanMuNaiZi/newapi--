@@ -6,6 +6,7 @@ const (
 	ResourceModel            = "model"
 	ResourceDeployment       = "deployment"
 	ResourceSubscription     = "subscription"
+	ResourceCanvas           = "canvas"
 	ResourceRedemption       = "redemption"
 	ResourceLottery          = "lottery"
 	ResourcePublicPool       = "public_pool"
@@ -53,6 +54,7 @@ var (
 	SubscriptionRead        = Permission{Resource: ResourceSubscription, Action: ActionRead}
 	SubscriptionWrite       = Permission{Resource: ResourceSubscription, Action: ActionWrite}
 	SubscriptionOperate     = Permission{Resource: ResourceSubscription, Action: ActionOperate}
+	CanvasOperate           = Permission{Resource: ResourceCanvas, Action: ActionOperate}
 	RedemptionRead          = Permission{Resource: ResourceRedemption, Action: ActionRead}
 	RedemptionWrite         = Permission{Resource: ResourceRedemption, Action: ActionWrite}
 	RedemptionOperate       = Permission{Resource: ResourceRedemption, Action: ActionOperate}
@@ -108,6 +110,9 @@ func init() {
 	registerManagementResource(ResourceModel, "Model Management", admin)
 	registerManagementResource(ResourceDeployment, "Deployment Management", admin)
 	registerManagementResource(ResourceSubscription, "Subscription Management", admin)
+	RegisterResource(ResourceDefinition{Resource: ResourceCanvas, LabelKey: "Canvas Sharing", Actions: []ActionDefinition{
+		{Action: ActionOperate, LabelKey: "Manage canvas sharing", DescriptionKey: "Publish your own canvases and manage members of shared boards you administer.", DefaultRoles: admin},
+	}})
 	registerManagementResource(ResourceRedemption, "Redemption Code Management", admin)
 	registerManagementResource(ResourceLottery, "Lottery Management", admin)
 	registerManagementResource(ResourcePublicPool, "Public Pool Management", admin)
