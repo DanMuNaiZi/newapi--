@@ -94,18 +94,59 @@ func CanvasGenerationAccess(tx *gorm.DB, key CanvasGeneration, requireGrant bool
 		return board, CanvasBoardGrant{}, role, ErrCanvasBoardDenied
 	}
 	var grant CanvasBoardGrant
-	if err := lockForUpdate(tx).Where("board_id = ? AND user_id = ?", board.Id, key.ActorId).First(&grant).Error; err != nil {
-		return board, grant, role, err
+	err = lockForUpdate(tx).Where("board_id = ? AND user_id = ?", board.Id, key.ActorId).First(&grant).Error
+	if err == nil {
+		if !grant.Enabled || grant.ExpiresAt <= common.GetTimestamp() {
+			return board, grant, role, ErrCanvasBoardDenied
+		}
+		return board, grant, role, nil
 	}
-	if !grant.Enabled || grant.ExpiresAt <= common.GetTimestamp() {
-		return board, grant, role, ErrCanvasBoardDenied
+	// Without board package billing an editor may generate at their own
+	// wallet or subscription expense, so an explicit grant row is optional.
+	if errors.Is(err, gorm.ErrRecordNotFound) && !board.BillingEnabled {
+		return board, CanvasBoardGrant{}, role, nil
 	}
-	return board, grant, role, nil
+	return board, grant, role, err
 }
 
 func (row CanvasGeneration) NeedsReconciliation(now int64) bool {
 	return row.Status == CanvasGenerationReview ||
 		((row.Status == CanvasGenerationReserved || row.Status == CanvasGenerationSubmitted) && now-row.UpdatedAt >= 1800)
+}
+
+// CanvasBoardSessionApprovedTx reports whether the actor already confirmed
+// ordinary billing for this board, grant session, and source with a quota at
+// least as large as the pending charge.
+func CanvasBoardSessionApprovedTx(tx *gorm.DB, boardId string, actorId int, source, sessionHash string, quota, now int64) bool {
+	if tx == nil || boardId == "" || actorId <= 0 || source == "" || sessionHash == "" || quota <= 0 {
+		return false
+	}
+	var approval CanvasBoardSessionApproval
+	if err := tx.Where("board_id = ? AND actor_id = ? AND source = ?", boardId, actorId, source).First(&approval).Error; err != nil {
+		return false
+	}
+	return approval.SessionHash == sessionHash && approval.ApprovedUntil > now && approval.ApprovedQuota >= quota
+}
+
+// UpsertCanvasBoardSessionApprovalTx records or extends the session-level
+// payment approval, never lowering an already-approved quota ceiling.
+func UpsertCanvasBoardSessionApprovalTx(tx *gorm.DB, boardId string, actorId int, source, sessionHash string, quota, until int64) error {
+	if tx == nil || boardId == "" || actorId <= 0 || source == "" || sessionHash == "" || quota <= 0 || until <= 0 {
+		return nil
+	}
+	var approval CanvasBoardSessionApproval
+	err := tx.Where("board_id = ? AND actor_id = ? AND source = ?", boardId, actorId, source).First(&approval).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		approval = CanvasBoardSessionApproval{BoardId: boardId, ActorId: actorId, Source: source}
+	} else if err != nil {
+		return err
+	}
+	approval.SessionHash = sessionHash
+	approval.ApprovedUntil = until
+	if quota > approval.ApprovedQuota {
+		approval.ApprovedQuota = quota
+	}
+	return tx.Save(&approval).Error
 }
 
 // ReserveCanvasWalletTx uses the same cache availability check as ordinary

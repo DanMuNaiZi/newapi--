@@ -446,6 +446,7 @@ func migrateDB() error {
 		&CanvasBoardMember{},
 		&CanvasBoardGrant{},
 		&CanvasGeneration{},
+		&CanvasBoardSessionApproval{},
 		&CustomOAuthProvider{},
 		&UserOAuthBinding{},
 		&GitHubRegistrationWhitelist{},

@@ -26,3 +26,36 @@ func TestCanvasBoardRolePrecedence(t *testing.T) {
 	require.True(t, CanvasCanEdit("editor"))
 	require.True(t, CanvasCanManage("manager"))
 }
+
+// TestCanvasBoardSessionApproval verifies the board-scoped session approval
+// helpers used by Begin() to skip per-request confirmation round-trips.
+func TestCanvasBoardSessionApproval(t *testing.T) {
+	const (
+		board   = "board-id-1"
+		actor   = 7
+		src     = "wallet"
+		session = "session-hash-abc"
+		now     = int64(1000)
+		ttl     = int64(28800)
+		quota   = int64(500)
+	)
+
+	// Before any upsert the slot is empty: not approved.
+	require.False(t, CanvasBoardSessionApprovedTx(nil, board, actor, src, session, quota, now))
+
+	// Invalid inputs must not panic and must return false.
+	require.False(t, CanvasBoardSessionApprovedTx(nil, "", actor, src, session, quota, now))
+	require.False(t, CanvasBoardSessionApprovedTx(nil, board, 0, src, session, quota, now))
+	require.False(t, CanvasBoardSessionApprovedTx(nil, board, actor, "", session, quota, now))
+	require.False(t, CanvasBoardSessionApprovedTx(nil, board, actor, src, "", quota, now))
+	require.False(t, CanvasBoardSessionApprovedTx(nil, board, actor, src, session, 0, now))
+
+	// UpsertCanvasBoardSessionApprovalTx with nil tx is a silent no-op.
+	require.NoError(t, UpsertCanvasBoardSessionApprovalTx(nil, board, actor, src, session, quota, now+ttl))
+
+	// After no-op upsert the check still returns false.
+	require.False(t, CanvasBoardSessionApprovedTx(nil, board, actor, src, session, quota, now))
+
+	// Approval checks against nil tx always return false regardless of args.
+	require.False(t, CanvasBoardSessionApprovedTx(nil, board, actor, src, session, 1, now+ttl+1))
+}
