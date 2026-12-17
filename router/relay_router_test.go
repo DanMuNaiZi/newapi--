@@ -669,7 +669,11 @@ func setupRelayRouterTestDBWithDSN(t *testing.T, dsn string) {
 }
 
 func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *testing.T) {
-	setupRelayRouterTestDB(t)
+	runCanvasDatabaseTests(t, exerciseCanvasBoardGeneration)
+}
+
+func exerciseCanvasBoardGeneration(t *testing.T) {
+	t.Helper()
 	require.NoError(t, i18n.Init())
 	ratio_setting.InitRatioSettings()
 	prices := ratio_setting.ModelPrice2JSONString()
@@ -689,7 +693,11 @@ func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *tes
 	}))
 	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.UserAccessToken{}, &model.AuditLog{}, &model.Log{},
 		&model.Channel{}, &model.Model{}, &model.CanvasBoard{}, &model.CanvasBoardMember{}, &model.CanvasBoardGrant{}, &model.CanvasGeneration{},
-		&model.SubscriptionPlan{}, &model.UserSubscription{}, &model.SubscriptionPreConsumeRecord{}))
+		&model.CanvasBoardSessionApproval{}, &model.SubscriptionPlan{}, &model.UserSubscription{}, &model.SubscriptionPreConsumeRecord{}))
+	// Simulate an existing database from before this additive table was introduced.
+	require.NoError(t, model.DB.Migrator().DropTable(&model.CanvasBoardSessionApproval{}))
+	require.NoError(t, model.DB.AutoMigrate(&model.CanvasBoardSessionApproval{}))
+	require.NoError(t, model.DB.AutoMigrate(&model.CanvasBoardSessionApproval{}))
 	require.NoError(t, model.DB.Create(&model.Model{ModelName: "board-fixture-image", Endpoints: `["image-generation"]`}).Error)
 	service.InitHttpClient()
 	const site = "https://canvas.example.test"
@@ -830,6 +838,13 @@ func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *tes
 	assert.Equal(t, actor.Quota-5000, balance)
 	assert.Equal(t, 200, send(second, quote.Error.Confirmation).Code)
 	assert.EqualValues(t, 2, providerCalls.Load())
+	third := uuid.NewString()
+	out = send(third, "")
+	require.Equal(t, http.StatusOK, out.Code, out.Body.String())
+	assert.EqualValues(t, 3, providerCalls.Load())
+	balance, err = model.GetUserQuota(actor.Id, true)
+	require.NoError(t, err)
+	assert.Equal(t, actor.Quota-10_000, balance)
 	require.NoError(t, model.DB.First(&current, token.Id).Error)
 	assert.Equal(t, token.RemainQuota, current.RemainQuota)
 	assert.Equal(t, token.UsedQuota, current.UsedQuota)
@@ -839,13 +854,14 @@ func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *tes
 	assert.Equal(t, actor.RequestCount, payer.RequestCount)
 	providerStatus.Store(http.StatusBadRequest)
 	walletDeclined := uuid.NewString()
+	grant = issueCanvasBoardGrant(t, engine, actor.Id)
 	out = send(walletDeclined, "")
 	require.Equal(t, http.StatusPaymentRequired, out.Code, out.Body.String())
 	require.NoError(t, common.Unmarshal(out.Body.Bytes(), &quote))
 	require.GreaterOrEqual(t, send(walletDeclined, quote.Error.Confirmation).Code, 400)
 	balance, err = model.GetUserQuota(actor.Id, true)
 	require.NoError(t, err)
-	assert.Equal(t, actor.Quota-5000, balance)
+	assert.Equal(t, actor.Quota-10_000, balance)
 	walletRow, err := model.CanvasGenerationByKey(model.DB, model.CanvasGeneration{BoardId: board.Id, ActorId: actor.Id, RequestId: walletDeclined}, false)
 	require.NoError(t, err)
 	assert.Equal(t, model.CanvasGenerationReleased, walletRow.Status)
@@ -869,7 +885,7 @@ func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *tes
 	assert.Equal(t, model.CanvasGenerationReview, uncertainRow.Status)
 	require.NoError(t, model.DB.First(sub, sub.Id).Error)
 	assert.EqualValues(t, 10_000, sub.AmountUsed)
-	assert.EqualValues(t, 5, providerCalls.Load())
+	assert.EqualValues(t, 6, providerCalls.Load())
 	ownerGrant := issueCanvasBoardGrant(t, engine, owner.Id)
 	resolve := func(credential, id, resolution string) *httptest.ResponseRecorder {
 		payload, err := common.Marshal(model.CanvasBoardAction{Action: "generation.resolve", Id: board.Id, UserId: actor.Id, RequestId: id, Resolution: resolution})
@@ -902,5 +918,5 @@ func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *tes
 	_, err = model.ApplyCanvasBoardAction(actor.Id, true, model.CanvasBoardAction{Action: "billing.set", Id: board.Id, Enabled: common.GetPointer(false)})
 	assert.ErrorIs(t, err, model.ErrCanvasBoardDenied)
 	assert.Equal(t, http.StatusNotFound, send(uuid.NewString(), "").Code)
-	assert.EqualValues(t, 6, providerCalls.Load())
+	assert.EqualValues(t, 7, providerCalls.Load())
 }

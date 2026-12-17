@@ -79,7 +79,7 @@ jobs:
         run: |
           docker exec ${{ job.services.mysql.id }} mysql -uroot -precovery_fixture -e 'CREATE DATABASE canvas_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
           docker exec ${{ job.services.postgres.id }} createdb -U newapi_audit canvas_ci
-          go test ./router -run '^TestCanvasGrantSessionAndRelayBoundary$' -v -count=1
+          go test ./router -run '^TestCanvas(GrantSessionAndRelayBoundary|BoardGenerationUsesPackageThenExplicitOrdinaryConfirmation)$' -v -count=1
       - name: Backend regression and database matrix
         run: go test ./... -count=1 -timeout 20m
       - name: Build backend
