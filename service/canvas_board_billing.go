@@ -19,6 +19,9 @@ import (
 const (
 	CanvasImageContextKey  = "canvas_image_billing"
 	CanvasImageMaxResponse = 32 << 20
+	// How long a board-scoped payment confirmation keeps covering later
+	// requests in the same canvas grant session for the same funding source.
+	canvasBoardSessionApprovalTTL = 8 * 60 * 60
 )
 
 var (
@@ -139,10 +142,14 @@ func (s *CanvasImageBilling) Begin(amount int) *types.NewAPIError {
 			return err
 		}
 		now := model.GetDBTimestampTx(tx)
-		if s.Confirmation == "" || row.ConfirmationUntil <= now || row.ConfirmsSession != canvasConfirmationFingerprint(s.SessionID) ||
-			row.Source != source || row.Quote < quota || subtle.ConstantTimeCompare([]byte(row.ConfirmationHash), []byte(canvasConfirmationFingerprint(s.Confirmation))) != 1 {
+		sessionHash := canvasConfirmationFingerprint(s.SessionID)
+		// A prior confirmation on this board already covered the same funding
+		// source for this grant session, so no fresh 402 round-trip is needed.
+		sessionApproved := model.CanvasBoardSessionApprovedTx(tx, s.Key.BoardId, s.Key.ActorId, source, sessionHash, quota, now)
+		if !sessionApproved && (s.Confirmation == "" || row.ConfirmationUntil <= now || row.ConfirmsSession != sessionHash ||
+			row.Source != source || row.Quote < quota || subtle.ConstantTimeCompare([]byte(row.ConfirmationHash), []byte(canvasConfirmationFingerprint(s.Confirmation))) != 1) {
 			confirmation := uuid.NewString()
-			row.ConfirmationHash, row.ConfirmsSession = canvasConfirmationFingerprint(confirmation), canvasConfirmationFingerprint(s.SessionID)
+			row.ConfirmationHash, row.ConfirmsSession = canvasConfirmationFingerprint(confirmation), sessionHash
 			row.ConfirmationUntil, row.Quote, row.Source = now+120, quota, source
 			s.Quote = &CanvasPaymentQuote{Code: "CANVAS_PAYMENT_CONFIRMATION_REQUIRED", Message: "Confirm the ordinary image charge before generating", Source: source, MaxQuota: quota, Confirmation: confirmation}
 			return tx.Save(&row).Error
@@ -161,6 +168,11 @@ func (s *CanvasImageBilling) Begin(amount int) *types.NewAPIError {
 		}
 		row.Source, row.Status, row.Reserved = source, model.CanvasGenerationReserved, quota
 		row.ConfirmationHash, row.ConfirmsSession, row.ConfirmationUntil = "", "", 0
+		// Remember the session-scoped consent so the next request on this board
+		// settles without another confirmation exchange.
+		if err := model.UpsertCanvasBoardSessionApprovalTx(tx, s.Key.BoardId, s.Key.ActorId, source, sessionHash, quota, now+canvasBoardSessionApprovalTTL); err != nil {
+			return err
+		}
 		return tx.Save(&row).Error
 	})
 	if err != nil {

@@ -55,6 +55,19 @@ type CanvasBoardGrant struct {
 	Enabled   bool   `json:"enabled" gorm:"not null"`
 }
 
+// CanvasBoardSessionApproval records per-(board, actor, source) consent for
+// ordinary wallet or subscription billing within a single canvas grant session.
+// Once an actor confirms a charge on a board, subsequent requests in the same
+// session use this record to bypass the per-request 402 confirmation round-trip.
+type CanvasBoardSessionApproval struct {
+	BoardId       string `json:"-" gorm:"primaryKey;size:36"`
+	ActorId       int    `json:"-" gorm:"primaryKey;autoIncrement:false"`
+	Source        string `json:"-" gorm:"primaryKey;size:24"`
+	SessionHash   string `json:"-" gorm:"size:64;not null"`
+	ApprovedUntil int64  `json:"-" gorm:"not null"`
+	ApprovedQuota int64  `json:"-" gorm:"not null"`
+}
+
 type CanvasBoardView struct {
 	CanvasBoard
 	Role                string `json:"role"`
