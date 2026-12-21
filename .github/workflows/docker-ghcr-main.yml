@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - codex/canvas-account-04dfcbb7
+      - codex/astra-reasoning-compat
 
 jobs:
   verification:
@@ -45,7 +46,7 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: |
-            ghcr.io/danmunaizi/newapi-custom:${{ github.ref == 'refs/heads/codex/canvas-account-04dfcbb7' && 'canvas-account' || 'hide-model-test' }}
+            ghcr.io/danmunaizi/newapi-custom:${{ (github.ref == 'refs/heads/codex/canvas-account-04dfcbb7' || github.ref == 'refs/heads/codex/astra-reasoning-compat') && 'canvas-account' || 'hide-model-test' }}
             ghcr.io/danmunaizi/newapi-custom:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
