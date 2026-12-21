@@ -70,6 +70,35 @@ func CanvasBoardMetadata(c *gin.Context) {
 		return
 	}
 	canManageSharing := authz.Can(user.Id, user.Role, authz.CanvasOperate)
+	canConfigureBilling := canManageSharing && authz.Can(user.Id, user.Role, authz.SubscriptionOperate)
+	if strings.HasPrefix(input.Action, "admin.") {
+		if user.Role < common.RoleAdminUser || !canManageSharing {
+			model.RecordAuditLog(c, model.AuditLog{
+				UserId: user.Id, ActorRole: user.Role, Category: model.AuditCategorySecurity,
+				Action: "canvas.board." + input.Action + ".denied", Status: http.StatusForbidden,
+			})
+			const code = "CANVAS_SHARING_FORBIDDEN"
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "code": code, "error": gin.H{"code": code, "message": code}})
+			return
+		}
+		result, err := model.ApplyCanvasBoardAdminAction(actor.UserID, canConfigureBilling, input)
+		if err != nil {
+			writeCanvasBoardError(c, err)
+			return
+		}
+		model.RecordAuditLog(c, model.AuditLog{
+			UserId: actor.UserID, ActorRole: user.Role, Category: model.AuditCategoryOperation,
+			Action: "canvas.board." + input.Action, Success: true, Status: http.StatusOK,
+			Other: model.AuditOther{Op: &model.AuditOperation{
+				Action: "canvas.board." + input.Action,
+				Params: canvasBoardAuditFields(input),
+			}},
+		})
+		c.JSON(http.StatusOK, gin.H{
+			"success": true, "message": "", "data": result, "canManageSharing": true, "siteAdmin": true,
+		})
+		return
+	}
 	switch input.Action {
 	case "list", "resolve", "grant.self", "patch":
 		// Existing members can read their own access and edit content under the board ACL.
@@ -84,7 +113,6 @@ func CanvasBoardMetadata(c *gin.Context) {
 			return
 		}
 	}
-	canConfigureBilling := canManageSharing && authz.Can(user.Id, user.Role, authz.SubscriptionOperate)
 	result, err := model.ApplyCanvasBoardAction(actor.UserID, canConfigureBilling, input)
 	if err != nil {
 		writeCanvasBoardError(c, err)
@@ -114,6 +142,20 @@ func writeCanvasBoardError(c *gin.Context, err error) {
 		status, code = http.StatusNotFound, "CANVAS_NOT_FOUND"
 	}
 	c.JSON(status, gin.H{"success": false, "code": code, "error": gin.H{"code": code, "message": code}})
+}
+
+func canvasBoardAuditFields(input model.CanvasBoardAction) model.AuditFields {
+	fields := model.AuditFields{"board_id": input.Id}
+	if input.SubjectKind != "" {
+		fields["subject_kind"] = input.SubjectKind
+	}
+	if input.Subject != "" {
+		fields["subject"] = input.Subject
+	}
+	if input.UserId > 0 {
+		fields["user_id"] = input.UserId
+	}
+	return fields
 }
 
 func CanvasBoardGenerationStatus(c *gin.Context) {

@@ -73,6 +73,7 @@ type CanvasBoardView struct {
 	Role                string `json:"role"`
 	Active              bool   `json:"active"`
 	CanConfigureBilling bool   `json:"canConfigureBilling"`
+	CanManageSharing    bool   `json:"canManageSharing,omitempty"`
 }
 
 type CanvasBoardAction struct {
@@ -95,6 +96,12 @@ type CanvasBoardMembers struct {
 	Members          []CanvasBoardMember `json:"members"`
 	Grants           []CanvasBoardGrant  `json:"grants"`
 	PackageRemaining *int64              `json:"packageRemaining,omitempty"`
+}
+
+type CanvasBoardAdminResolution struct {
+	Board   CanvasBoardView     `json:"board"`
+	Members []CanvasBoardMember `json:"members"`
+	Grants  []CanvasBoardGrant  `json:"grants"`
 }
 
 func CanvasEffectiveRole(ownerID, actorID int, personal, group string) string {
@@ -336,6 +343,97 @@ func ApplyCanvasBoardAction(actorID int, canConfigureBilling bool, input CanvasB
 	if err == nil && walletCredit > 0 {
 		SyncCanvasWalletCredit(input.UserId, walletCredit)
 	}
+	return result, err
+}
+
+// ApplyCanvasBoardAdminAction applies the cross-board actions reserved for
+// users who have the CanvasOperate permission. The controller authenticates
+// that capability before calling this function.
+func ApplyCanvasBoardAdminAction(actorID int, canConfigureBilling bool, input CanvasBoardAction) (any, error) {
+	var result any
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		if _, err := CanvasBoardActor(tx, actorID); err != nil {
+			return err
+		}
+		if input.Action == "admin.list" {
+			var boards []CanvasBoard
+			if err := tx.Where("state = ?", CanvasBoardActive).Order("id").Find(&boards).Error; err != nil {
+				return err
+			}
+			views := make([]CanvasBoardView, 0, len(boards))
+			for _, board := range boards {
+				view := canvasBoardView(board, CanvasRoleManager, canConfigureBilling)
+				view.CanManageSharing = true
+				views = append(views, view)
+			}
+			result = views
+			return nil
+		}
+		if _, err := uuid.Parse(input.Id); err != nil || len(input.Id) != 36 {
+			return ErrCanvasBoardInput
+		}
+		board, err := CanvasBoardForUpdate(tx, input.Id)
+		if err != nil {
+			return err
+		}
+		if board.State != CanvasBoardActive {
+			return ErrCanvasBoardDenied
+		}
+		boardView := canvasBoardView(board, CanvasRoleManager, canConfigureBilling)
+		boardView.CanManageSharing = true
+		switch input.Action {
+		case "admin.resolve":
+			var members []CanvasBoardMember
+			if err := tx.Where("board_id = ?", board.Id).Order("subject_kind, subject").Find(&members).Error; err != nil {
+				return err
+			}
+			var grants []CanvasBoardGrant
+			if err := tx.Where("board_id = ?", board.Id).Order("user_id").Find(&grants).Error; err != nil {
+				return err
+			}
+			result = CanvasBoardAdminResolution{Board: boardView, Members: members, Grants: grants}
+			return nil
+		case "admin.members.get":
+			var members CanvasBoardMembers
+			if err := tx.Where("board_id = ?", board.Id).Order("subject_kind, subject").Find(&members.Members).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("board_id = ?", board.Id).Order("user_id").Find(&members.Grants).Error; err != nil {
+				return err
+			}
+			result = members
+			return nil
+		case "admin.billing.set":
+			if !canConfigureBilling || input.Enabled == nil {
+				return ErrCanvasBoardDenied
+			}
+			board.BillingEnabled = *input.Enabled
+			view := canvasBoardView(board, CanvasRoleManager, true)
+			view.CanManageSharing = true
+			result = view
+			return tx.Save(&board).Error
+		case "admin.patch":
+			if input.Enabled != nil {
+				return ErrCanvasBoardInput
+			}
+			if input.Title != "" {
+				if len(input.Title) > 240 {
+					return ErrCanvasBoardInput
+				}
+				board.Title = input.Title
+			}
+			view := canvasBoardView(board, CanvasRoleManager, canConfigureBilling)
+			view.CanManageSharing = true
+			result = view
+			return tx.Save(&board).Error
+		case "admin.member.put", "admin.member.delete", "admin.grant.put", "admin.grant.delete":
+			input.Action = strings.TrimPrefix(input.Action, "admin.")
+			result = boardView
+			return applyCanvasBoardManagement(tx, board, CanvasRoleOwner, input, &result)
+		default:
+			return ErrCanvasBoardInput
+		}
+	})
 	return result, err
 }
 
