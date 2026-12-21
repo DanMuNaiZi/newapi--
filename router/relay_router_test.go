@@ -445,6 +445,7 @@ func exerciseCanvasBoardSharing(t *testing.T) {
 		}))
 	}
 	setSharing(true)
+	request(delegate, model.CanvasBoardAction{Action: "admin.list"}, http.StatusForbidden)
 	var created struct{ Data model.CanvasBoardView }
 	require.NoError(t, common.UnmarshalJsonStr(request(delegate, create, http.StatusOK), &created))
 	id := created.Data.Id
@@ -452,6 +453,12 @@ func exerciseCanvasBoardSharing(t *testing.T) {
 	assert.False(t, created.Data.CanConfigureBilling)
 	request(delegate, model.CanvasBoardAction{Action: "activate", Id: id}, http.StatusOK)
 	request(delegate, model.CanvasBoardAction{Action: "billing.set", Id: id, Enabled: common.GetPointer(true)}, http.StatusNotFound)
+	assert.Contains(t, request(common.RoleRootUser, model.CanvasBoardAction{Action: "admin.list"}, http.StatusOK), id)
+	assert.Contains(t, request(common.RoleAdminUser, model.CanvasBoardAction{Action: "admin.resolve", Id: id}, http.StatusOK), `"board"`)
+	assert.Contains(t, request(common.RoleAdminUser, model.CanvasBoardAction{Action: "admin.members.get", Id: id}, http.StatusOK), `"members"`)
+	request(common.RoleAdminUser, model.CanvasBoardAction{Action: "admin.patch", Id: id, Title: "Admin Updated"}, http.StatusOK)
+	request(common.RoleAdminUser, model.CanvasBoardAction{Action: "admin.billing.set", Id: id, Enabled: common.GetPointer(true)}, http.StatusOK)
+	request(member, model.CanvasBoardAction{Action: "admin.list"}, http.StatusForbidden)
 	members := model.CanvasBoardAction{Action: "members", Id: id}
 	request(common.RoleAdminUser, members, http.StatusNotFound)
 	request(common.RoleRootUser, members, http.StatusNotFound)
@@ -462,6 +469,15 @@ func exerciseCanvasBoardSharing(t *testing.T) {
 	request(member, edit, http.StatusNotFound)
 	assignment.SubjectKind, assignment.Subject, assignment.Role = "user", strconv.Itoa(users[member].Id), "editor"
 	request(delegate, assignment, http.StatusOK)
+	request(common.RoleAdminUser, model.CanvasBoardAction{
+		Action: "admin.member.put", Id: id, SubjectKind: "user", Subject: strconv.Itoa(users[common.RoleAuthorizedAdmin].Id), Role: "manager",
+	}, http.StatusOK)
+	request(common.RoleAdminUser, model.CanvasBoardAction{
+		Action: "admin.grant.put", Id: id, UserId: users[common.RoleAuthorizedAdmin].Id, Limit: 5000, ExpiresAt: time.Now().Unix() + 3600,
+	}, http.StatusOK)
+	request(common.RoleAdminUser, model.CanvasBoardAction{
+		Action: "admin.grant.delete", Id: id, UserId: users[common.RoleAuthorizedAdmin].Id,
+	}, http.StatusOK)
 	request(member, edit, http.StatusOK)
 	request(member, model.CanvasBoardAction{Action: "grant.self", Id: id}, http.StatusOK)
 	assignment.Role = "manager"
