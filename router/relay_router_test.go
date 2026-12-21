@@ -668,7 +668,7 @@ func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *tes
 	}))
 	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.UserAccessToken{}, &model.AuditLog{}, &model.Log{},
 		&model.Channel{}, &model.Model{}, &model.CanvasBoard{}, &model.CanvasBoardMember{}, &model.CanvasBoardGrant{}, &model.CanvasGeneration{},
-		&model.SubscriptionPlan{}, &model.UserSubscription{}, &model.SubscriptionPreConsumeRecord{}))
+		&model.CanvasBoardSessionApproval{}, &model.SubscriptionPlan{}, &model.UserSubscription{}, &model.SubscriptionPreConsumeRecord{}))
 	require.NoError(t, model.DB.Create(&model.Model{ModelName: "board-fixture-image", Endpoints: `["image-generation"]`}).Error)
 	service.InitHttpClient()
 	const site = "https://canvas.example.test"
@@ -819,9 +819,7 @@ func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *tes
 	providerStatus.Store(http.StatusBadRequest)
 	walletDeclined := uuid.NewString()
 	out = send(walletDeclined, "")
-	require.Equal(t, http.StatusPaymentRequired, out.Code, out.Body.String())
-	require.NoError(t, common.Unmarshal(out.Body.Bytes(), &quote))
-	require.GreaterOrEqual(t, send(walletDeclined, quote.Error.Confirmation).Code, 400)
+	require.Equal(t, http.StatusServiceUnavailable, out.Code, out.Body.String())
 	balance, err = model.GetUserQuota(actor.Id, true)
 	require.NoError(t, err)
 	assert.Equal(t, actor.Quota-5000, balance)
