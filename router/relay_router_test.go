@@ -433,13 +433,13 @@ func exerciseCanvasBoardSharing(t *testing.T) {
 	assignment.SubjectKind, assignment.Subject, assignment.Role = "user", strconv.Itoa(users[member].Id), "editor"
 	request(delegate, assignment, http.StatusOK)
 	request(common.RoleAdminUser, model.CanvasBoardAction{
-		Action: "admin.member.put", Id: id, SubjectKind: "user", Subject: strconv.Itoa(users[common.RoleAuthorizedAdmin].Id), Role: "manager",
+		Action: "admin.member.put", Id: id, SubjectKind: "user", Subject: strconv.Itoa(users[member].Id), Role: "manager",
 	}, http.StatusOK)
 	request(common.RoleAdminUser, model.CanvasBoardAction{
-		Action: "admin.grant.put", Id: id, UserId: users[common.RoleAuthorizedAdmin].Id, Limit: 5000, ExpiresAt: time.Now().Unix() + 3600,
+		Action: "admin.grant.put", Id: id, UserId: users[member].Id, Limit: 5000, ExpiresAt: time.Now().Unix() + 3600,
 	}, http.StatusOK)
 	request(common.RoleAdminUser, model.CanvasBoardAction{
-		Action: "admin.grant.delete", Id: id, UserId: users[common.RoleAuthorizedAdmin].Id,
+		Action: "admin.grant.delete", Id: id, UserId: users[member].Id,
 	}, http.StatusOK)
 	request(member, edit, http.StatusOK)
 	request(member, model.CanvasBoardAction{Action: "grant.self", Id: id}, http.StatusOK)
