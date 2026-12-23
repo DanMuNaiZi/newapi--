@@ -18,6 +18,11 @@ func SetRelayRouter(router *gin.Engine) {
 	router.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	router.Use(middleware.StatsMiddleware())
 	// https://platform.openai.com/docs/api-reference/introduction
+	catalogRouter := router.Group("/v1/models/catalog")
+	catalogRouter.Use(middleware.RouteTag("relay"))
+	catalogRouter.Use(middleware.TokenAuth())
+	catalogRouter.GET("", controller.ListCanvasModelCatalog)
+
 	modelsRouter := router.Group("/v1/models")
 	modelsRouter.Use(middleware.RouteTag("relay"))
 	modelsRouter.Use(middleware.TokenAuth())

@@ -10,7 +10,6 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/middleware"
-	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -23,7 +22,7 @@ func IssueCanvasGrant(c *gin.Context) {
 		writeCanvasAuthError(c, service.ErrAuthTokenInvalid)
 		return
 	}
-	grant, err := service.IssueCanvasGrant(identity, net.ParseIP(c.ClientIP()), helper.HasModelBillingConfig, func(group string) ([]string, error) {
+	grant, err := service.IssueCanvasGrant(identity, net.ParseIP(c.ClientIP()), canvasModelHasBillingConfig, func(group string) ([]string, error) {
 		return canvasBoardImageModels([]string{group})
 	})
 	if err != nil {
