@@ -235,8 +235,13 @@ func relaySubmitEvent(c *gin.Context, info *relaycommon.RelayInfo, frame, eventN
 		} else {
 			name = "error"
 		}
+		event := "event: " + name
+		if name == "error" && strings.EqualFold(c.GetHeader("X-DashScope-Sse"), "enable") {
+			// Legacy DashScope clients match the literal prefix without a space.
+			event = "event:error"
+		}
 		body, _ := common.Marshal(public)
-		frame = "event: " + name + "\ndata: " + string(body) + "\n\n"
+		frame = event + "\ndata: " + string(body) + "\n\n"
 	}
 	helper.SetEventStreamHeaders(c)
 	_, _ = c.Writer.WriteString(frame)

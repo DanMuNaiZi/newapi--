@@ -2308,8 +2308,8 @@ func TestTaskSubmitStreamContract(t *testing.T) {
 	}
 }
 
-// A native route's client receives every upstream event as the vendor framed
-// it, and once one has arrived the submission settles instead of failing. The
+// A native route preserves output frames and replaces errors with the public
+// message. Once output arrives the submission settles instead of failing. The
 // plugin's usage settles it only when the upstream finished the stream; a
 // stream that broke off, or whose result the plugin cannot read, keeps the
 // reserved charge for both pricing modes. A stream that relayed nothing still

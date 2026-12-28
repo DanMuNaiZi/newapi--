@@ -21,6 +21,7 @@ import (
 	relaychannel "github.com/QuantumNous/new-api/relay/channel"
 	taskplugin "github.com/QuantumNous/new-api/relay/channel/task/jsplugin"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1035,9 +1036,9 @@ func TestAlibabaSynchronousMultiImageAndStream(t *testing.T) {
 }
 
 // Interleaved Wan output is a stream for a native client that asks for one
-// with X-DashScope-Sse. DashScope's error event reaches the client and ends
-// the result: before any image the task fails and costs nothing, after one
-// the reservation stands. A gateway released before relayed streams answers
+// with X-DashScope-Sse. Only the public error reaches the client. The original
+// event determines settlement: before any image the task fails and costs
+// nothing, after one the reservation stands. An older gateway answers
 // the stream request with one JSON body, which settles instead of failing
 // after that gateway has billed it.
 func TestAlibabaInterleavedStreamOutcomes(t *testing.T) {
@@ -1069,17 +1070,24 @@ func TestAlibabaInterleavedStreamOutcomes(t *testing.T) {
 	}
 	const image = "id:1\nevent:result\n:HTTP_STATUS/200\ndata:{\"output\":{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":[{\"image\":\"https://cdn.example/1.png\"}]},\"finish_reason\":\"null\"}],\"finished\":false},\"usage\":{\"image_count\":1},\"request_id\":\"r\"}\n\n"
 	const failed = "id:2\nevent:error\n:HTTP_STATUS/400\ndata:{\"code\":\"DataInspectionFailed\",\"message\":\"Output data may contain inappropriate content.\",\"request_id\":\"r\"}\n\n"
+	publicError := fmt.Sprintf(`{"code":"upstream_service_unavailable","message":%[1]q,"error":{"code":"upstream_service_unavailable","message":%[1]q}}`, dto.DefaultUpstreamErrorDisplayMessage)
 
 	t.Run("an error event before any image fails the task", func(t *testing.T) {
 		_, _, parsed, relayed := submit(t, 0, "text/event-stream", failed)
-		assert.Equal(t, failed, relayed)
+		payload, ok := strings.CutPrefix(relayed, "event:error\ndata: ")
+		require.True(t, ok, relayed)
+		assert.JSONEq(t, publicError, payload)
+		assert.True(t, strings.HasSuffix(relayed, "\n\n"))
 		assert.Equal(t, "FAILURE", parsed.Immediate.Status)
 		assert.Equal(t, "DataInspectionFailed: Output data may contain inappropriate content.", parsed.Immediate.Reason)
 	})
 
 	t.Run("an error event after an image keeps the reservation", func(t *testing.T) {
 		adaptor, info, parsed, relayed := submit(t, 0, "text/event-stream", image+failed)
-		assert.Equal(t, image+failed, relayed)
+		payload, ok := strings.CutPrefix(relayed, image+"event:error\ndata: ")
+		require.True(t, ok, relayed)
+		assert.JSONEq(t, publicError, payload)
+		assert.True(t, strings.HasSuffix(relayed, "\n\n"))
 		assert.Equal(t, "SUCCESS", parsed.Immediate.Status)
 		assert.Equal(t, "task_public", parsed.UpstreamTaskID)
 		assert.Nil(t, parsed.Immediate.UsageFacts)
