@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import {
   createContext,
   useCallback,
@@ -9,8 +10,12 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { ErrorState } from '@/components/error-state'
-import { buttonVariants } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { getApiKeys } from '@/features/keys/api'
+import { API_KEY_STATUS } from '@/features/keys/constants'
 import { api } from '@/lib/api'
 import { getIframeSandbox } from '@/lib/iframe-sandbox'
 import { requireServerSuccess } from '@/lib/server-error-message'
@@ -121,9 +126,100 @@ export function HostedCanvasProvider({ children }: { children: ReactNode }) {
   )
 }
 
+type CanvasKey = { id: number; name: string; group: string }
+
+function CanvasKeyDialog(props: {
+  userId: number
+  current?: CanvasKey
+  onClose: () => void
+  onSelect: (key?: CanvasKey) => void
+}) {
+  const { t } = useTranslation()
+  const [id, setId] = useState(props.current?.id ?? 0)
+  const keys = useQuery({
+    queryKey: ['canvas-api-keys', props.userId],
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const available: CanvasKey[] = []
+      for (let p = 1; ; p++) {
+        signal.throwIfAborted()
+        const { data } = requireServerSuccess(
+          await getApiKeys({ p, size: 100 })
+        )
+        if (!data?.items.length) break
+        for (const key of data.items) {
+          if (
+            key.status !== API_KEY_STATUS.ENABLED ||
+            (key.expired_time !== -1 && key.expired_time < Date.now() / 1000) ||
+            (!key.unlimited_quota && key.remain_quota <= 0)
+          ) {
+            continue
+          }
+          available.push({ id: key.id, name: key.name, group: key.group ?? '' })
+        }
+        if (p * 100 >= data.total) break
+      }
+      return available
+    },
+    meta: { errorToast: false },
+  })
+  const selected = keys.data?.find((key) => key.id === id)
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) props.onClose()
+      }}
+      title={t('Canvas API key')}
+      desc={t(
+        'Switching keys reloads the canvas. Save your work first, then run one-click setup again to list models for the selected key.'
+      )}
+      confirmText={t('Confirm')}
+      disabled={id === (props.current?.id ?? 0) || (id !== 0 && !selected)}
+      handleConfirm={() => props.onSelect(selected)}
+    >
+      <NativeSelect
+        className='w-full min-w-0'
+        aria-label={t('Canvas API key')}
+        value={id}
+        onChange={(event) => setId(Number(event.target.value))}
+      >
+        <NativeSelectOption value={0}>
+          {t('Automatic selection')}
+        </NativeSelectOption>
+        {id !== 0 && !selected && (
+          <NativeSelectOption value={id} disabled>
+            {keys.isPending ? t('Loading...') : t('Unavailable')}
+          </NativeSelectOption>
+        )}
+        {keys.data?.map((key) => (
+          <NativeSelectOption key={key.id} value={key.id}>
+            {key.name} · {key.group || t('User group')} · #{key.id}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      {keys.isPending && <p role='status'>{t('Loading...')}</p>}
+      {keys.isError && (
+        <div role='alert'>
+          {t('Failed to load API keys')}
+          <Button size='sm' variant='link' onClick={() => void keys.refetch()}>
+            {t('Retry')}
+          </Button>
+        </div>
+      )}
+    </ConfirmDialog>
+  )
+}
+
 // The iframe belongs to the signed-in app. Chat routes only supply its position.
 function HostedCanvasFrame({ workspace }: { workspace: Workspace }) {
+  const { t } = useTranslation()
+  const container = useRef<HTMLDivElement>(null)
   const ref = useRef<HTMLIFrameElement>(null)
+  const [selected, setSelected] = useState<CanvasKey>()
+  const [choosing, setChoosing] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
+  const tokenId = selected?.id
   const { anchor, src, title, userId, sid } = workspace
   const { chatPresets, canvasOrigin } = useChatPresets()
   const enabled = chatPresets.some(
@@ -131,7 +227,7 @@ function HostedCanvasFrame({ workspace }: { workspace: Workspace }) {
   )
   useLayoutEffect(() => {
     const child = ref.current?.contentWindow
-    if (!enabled || !child) return
+    if (!enabled || !child || unavailable) return
     const current = () => {
       const { user, session } = useAuthStore.getState().auth
       return user && session && !useUserPreviewStore.getState().token
@@ -147,13 +243,18 @@ function HostedCanvasFrame({ workspace }: { workspace: Workspace }) {
         const response = await api.post<{
           success: boolean
           data: CanvasGrant
-        }>('/api/user/canvas/grant', {}, { signal, skipErrorHandler: true })
+        }>(
+          '/api/user/canvas/grant',
+          tokenId ? { model_token_id: tokenId } : {},
+          { signal, skipErrorHandler: true }
+        )
         return requireServerSuccess(response.data).data
-      }
+      },
+      () => setUnavailable(true)
     )
-  }, [enabled, src, userId, sid])
+  }, [enabled, src, userId, sid, tokenId, unavailable])
   useLayoutEffect(() => {
-    const element = ref.current
+    const element = container.current
     if (!element || !anchor || !enabled) return
     const bounds =
       anchor.closest<HTMLElement>('[data-slot="sidebar-inset"]') ?? anchor
@@ -181,21 +282,64 @@ function HostedCanvasFrame({ workspace }: { workspace: Workspace }) {
   }, [anchor, enabled])
   if (!enabled) return null
   return (
-    <iframe
-      ref={ref}
-      data-hosted-canvas
-      src={src}
-      title={title}
+    <div
+      ref={container}
       hidden={!anchor}
-      tabIndex={anchor ? 0 : -1}
-      className='fixed z-[1] border-0'
-      allow='camera; microphone'
-      referrerPolicy='no-referrer'
-      sandbox={getIframeSandbox(
-        src,
-        location.origin,
-        'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads'
+      className='bg-background fixed z-[1] flex flex-col [&[hidden]]:hidden'
+    >
+      <div className='flex shrink-0 justify-end border-b px-2 py-1'>
+        <Button
+          variant='ghost'
+          size='sm'
+          className='max-w-full'
+          onClick={() => setChoosing(true)}
+        >
+          <span className='truncate'>
+            {t('Canvas API key')}:{' '}
+            {selected
+              ? `${selected.name} · ${selected.group || t('User group')} · #${selected.id}`
+              : t('Automatic selection')}
+          </span>
+        </Button>
+      </div>
+      {choosing && anchor && (
+        <CanvasKeyDialog
+          userId={userId}
+          current={selected}
+          onClose={() => setChoosing(false)}
+          onSelect={(key) => {
+            setChoosing(false)
+            setUnavailable(false)
+            setSelected(key)
+          }}
+        />
       )}
-    />
+      {unavailable ? (
+        <ErrorState
+          title={t(
+            'This API key is unavailable for the canvas. Choose another key.'
+          )}
+          onRetry={() => setUnavailable(false)}
+        />
+      ) : (
+        <iframe
+          key={tokenId ?? 'auto'}
+          ref={ref}
+          data-hosted-canvas
+          src={src}
+          title={title}
+          hidden={!anchor}
+          tabIndex={anchor ? 0 : -1}
+          className='min-h-0 w-full flex-1 border-0'
+          allow='camera; microphone'
+          referrerPolicy='no-referrer'
+          sandbox={getIframeSandbox(
+            src,
+            location.origin,
+            'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads'
+          )}
+        />
+      )}
+    </div>
   )
 }

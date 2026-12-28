@@ -1,4 +1,12 @@
-import { act, cleanup, render } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuthStore } from '@/stores/auth-store'
@@ -11,7 +19,8 @@ import {
 
 const src = 'https://canvas.example.test/canvas'
 const post = vi.hoisted(() => vi.fn())
-vi.mock('@/lib/api', () => ({ api: { post } }))
+const get = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/api', () => ({ api: { post, get } }))
 vi.mock('../hooks/use-chat-presets', () => ({
   useChatPresets: () => ({
     canvasOrigin: 'https://canvas.example.test',
@@ -48,6 +57,7 @@ const view = (chat: boolean) => (
 )
 describe('hosted canvas navigation', () => {
   beforeEach(() => {
+    get.mockReset()
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -148,5 +158,100 @@ describe('hosted canvas navigation', () => {
     expect(second).not.toBe(first)
     act(() => useAuthStore.getState().auth.reset())
     expect(second.isConnected).toBe(false)
+  })
+  it('switches groups only on confirmation and keeps the selected key bound during renewal', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const key = {
+      id: 23,
+      name: 'Video',
+      group: 'Svip',
+      status: 1,
+      expired_time: -1,
+      unlimited_quota: true,
+    }
+    get.mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          items: [key, { ...key, id: 77, status: 2, name: 'Disabled' }],
+          total: 2,
+        },
+      },
+    })
+    const mounted = render(
+      <QueryClientProvider client={client}>{view(true)}</QueryClientProvider>
+    )
+    const original = mounted.container.querySelector('iframe')
+    fireEvent.click(screen.getByRole('button', { name: /Canvas API key/ }))
+    const list = await screen.findByRole('combobox', { name: 'Canvas API key' })
+    const option = await within(list).findByRole('option', {
+      name: /Video.*Svip/,
+    })
+    expect(within(list).queryByRole('option', { name: /Disabled/ })).toBeNull()
+    fireEvent.change(list, {
+      target: { value: (option as HTMLOptionElement).value },
+    })
+    expect(mounted.container.querySelector('iframe')).toBe(original)
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    const frame = mounted.container.querySelector('iframe')
+    assert(frame)
+    expect(frame).not.toBe(original)
+    expect(frame.src).toBe(src)
+    for (const nonce of [
+      '32465101-56de-4321-9274-863b0861204f',
+      '32465101-56de-4321-9274-863b08612050',
+    ]) {
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            source: frame.contentWindow,
+            origin: 'https://canvas.example.test',
+            data: { type: 'newapi.canvas.ready', nonce },
+          })
+        )
+      })
+      expect(post).toHaveBeenLastCalledWith(
+        '/api/user/canvas/grant',
+        { model_token_id: 23 },
+        expect.anything()
+      )
+    }
+    expect(post).toHaveBeenCalledTimes(2)
+    expect(get).toHaveBeenCalledWith('/api/token/?p=1&size=100')
+    const child = frame.contentWindow
+    assert(child)
+    const send = vi.spyOn(child, 'postMessage')
+    post.mockRejectedValueOnce({
+      response: {
+        status: 403,
+        data: { code: 'CANVAS_MODEL_TOKEN_UNAVAILABLE' },
+      },
+    })
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: child,
+          origin: 'https://canvas.example.test',
+          data: {
+            type: 'newapi.canvas.ready',
+            nonce: '32465101-56de-4321-9274-863b08612051',
+          },
+        })
+      )
+    })
+    expect(
+      screen.getByText(/This API key is unavailable for the canvas/)
+    ).toBeVisible()
+    expect(send).not.toHaveBeenCalledWith(
+      { type: 'newapi.canvas.logout' },
+      expect.anything()
+    )
+    expect(screen.getByRole('button', { name: /Video.*Svip/ })).toBeVisible()
+    expect(mounted.container.querySelector('iframe')).toBeNull()
+    act(() => signIn(19, 'two'))
+    expect(screen.queryByText(/Video.*Svip/)).toBeNull()
+    client.clear()
   })
 })

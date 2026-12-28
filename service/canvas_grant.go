@@ -27,8 +27,9 @@ const (
 )
 
 var (
-	ErrCanvasUnavailable = errors.New("canvas integration is unavailable")
-	canvasDNSLabel       = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	ErrCanvasUnavailable           = errors.New("canvas integration is unavailable")
+	ErrCanvasModelTokenUnavailable = errors.New("canvas model token unavailable")
+	canvasDNSLabel                 = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
 
 type CanvasGrant struct {
@@ -100,7 +101,7 @@ func IsCanvasGrant(raw string) bool {
 
 // canvasModelTokenID binds a personal credential to the eligible model catalog.
 // Requests keep that binding until the next grant is issued.
-func canvasModelTokenID(user *model.UserBase, clientIP net.IP, now int64, checkFunds bool, loadGroupModels func(string) ([]string, error)) (int, error) {
+func canvasModelTokenID(user *model.UserBase, clientIP net.IP, now int64, selectedID int, checkFunds bool, loadGroupModels func(string) ([]string, error)) (int, error) {
 	usableGroups := GetUserUsableGroups(user.Group)
 	if user.Group == PublicPoolGroup && !GetPublicPoolStatus().Available {
 		return 0, nil
@@ -114,6 +115,9 @@ func canvasModelTokenID(user *model.UserBase, clientIP net.IP, now int64, checkF
 			return 0, err
 		}
 		for _, token := range tokens {
+			if selectedID != 0 && token.Id != selectedID {
+				continue
+			}
 			allowedStatus := token.Status == common.TokenStatusEnabled || !checkFunds && token.Status == common.TokenStatusExhausted
 			if token.Key == "" || !allowedStatus || (token.ExpiredTime != -1 && token.ExpiredTime < now) || (checkFunds && !token.UnlimitedQuota && token.RemainQuota <= 0) {
 				continue
@@ -161,7 +165,7 @@ func canvasModelTokenID(user *model.UserBase, clientIP net.IP, now int64, checkF
 				}
 				for _, name := range models {
 					if TokenAllowsModelName(name, limits) {
-						if ownGroup {
+						if ownGroup || selectedID != 0 {
 							return token.Id, nil
 						}
 						fallbackID = token.Id
@@ -179,7 +183,7 @@ func canvasModelTokenID(user *model.UserBase, clientIP net.IP, now int64, checkF
 	}
 }
 
-func IssueCanvasGrant(identity AuthIdentity, clientIP net.IP, modelIsPriced func(string) bool, loadBoardGroupModels func(string) ([]string, error)) (CanvasGrant, error) {
+func IssueCanvasGrant(identity AuthIdentity, clientIP net.IP, selectedID int, modelIsPriced func(string) bool, loadBoardGroupModels func(string) ([]string, error)) (CanvasGrant, error) {
 	origin := CanvasOrigin()
 	if origin == "" {
 		return CanvasGrant{}, ErrCanvasUnavailable
@@ -191,7 +195,7 @@ func IssueCanvasGrant(identity AuthIdentity, clientIP net.IP, modelIsPriced func
 
 	now := time.Now().Truncate(time.Second)
 	acceptUnpriced := operation_setting.SelfUseModeEnabled || user.GetSetting().AcceptUnsetRatioModel
-	tokenID, err := canvasModelTokenID(user, clientIP, now.Unix(), true, func(group string) ([]string, error) {
+	tokenID, err := canvasModelTokenID(user, clientIP, now.Unix(), selectedID, true, func(group string) ([]string, error) {
 		models := model.GetGroupEnabledModels(group)
 		if acceptUnpriced {
 			return models, nil
@@ -207,9 +211,14 @@ func IssueCanvasGrant(identity AuthIdentity, clientIP net.IP, modelIsPriced func
 	if err != nil {
 		return CanvasGrant{}, err
 	}
-	boardTokenID := 0
-	if loadBoardGroupModels != nil && len(os.Getenv("CANVAS_INTERNAL_SECRET")) >= 32 {
-		boardTokenID, err = canvasModelTokenID(user, clientIP, now.Unix(), false, loadBoardGroupModels)
+	if selectedID != 0 && tokenID != selectedID {
+		return CanvasGrant{}, ErrCanvasModelTokenUnavailable
+	}
+	// Only automatic selection may use a separate credential for shared images.
+	// Board endpoints still enforce their own model and payment restrictions.
+	boardTokenID := selectedID
+	if selectedID == 0 && loadBoardGroupModels != nil && len(os.Getenv("CANVAS_INTERNAL_SECRET")) >= 32 {
+		boardTokenID, err = canvasModelTokenID(user, clientIP, now.Unix(), 0, false, loadBoardGroupModels)
 		if err != nil {
 			return CanvasGrant{}, err
 		}

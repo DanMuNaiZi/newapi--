@@ -45,7 +45,8 @@ export function connectCanvasFrame(
   origin: string,
   actor: CanvasActor,
   currentActor: () => CanvasActor | null,
-  issue: (signal: AbortSignal) => Promise<CanvasGrant>
+  issue: (signal: AbortSignal) => Promise<CanvasGrant>,
+  onKeyUnavailable?: () => void
 ) {
   const controller = new AbortController()
   let pending: Promise<CanvasGrant> | undefined
@@ -106,9 +107,23 @@ export function connectCanvasFrame(
       if (controller.signal.aborted) return
       const response = (
         error as {
-          response?: { status?: number; headers?: Record<string, unknown> }
+          response?: {
+            status?: number
+            headers?: Record<string, unknown>
+            data?: { code?: string }
+          }
         } | null
       )?.response
+      // Losing a single model key must not log out other canvas sessions.
+      if (
+        sameSession() &&
+        response?.status === 403 &&
+        response.data?.code === 'CANVAS_MODEL_TOKEN_UNAVAILABLE' &&
+        onKeyUnavailable
+      ) {
+        onKeyUnavailable()
+        return
+      }
       if (
         !sameSession() ||
         response?.status === 401 ||

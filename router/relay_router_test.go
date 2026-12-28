@@ -23,8 +23,10 @@ import (
 	"github.com/QuantumNous/new-api/plugins"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
+	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/config"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -235,6 +237,136 @@ func exerciseCanvasGrant(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, send(http.MethodGet, "/v1/models", "", grant, "Upgrade", "websocket").Code)
 	assert.Equal(t, http.StatusUnauthorized, send(http.MethodPost, "/api/canvas/introspect", ownerSession.AccessToken, "").Code)
 	assert.Equal(t, http.StatusUnauthorized, send(http.MethodPost, "/api/canvas/introspect", grant, grant).Code)
+
+	t.Run("explicit model token", func(t *testing.T) {
+		t.Setenv("CANVAS_INTERNAL_SECRET", "local-fixture-canvas-secret-1234567890123456")
+		previousSelfUseMode := operation_setting.SelfUseModeEnabled
+		previousGroups := setting.UserUsableGroups2JSONString()
+		previousRatios := ratio_setting.GroupRatio2JSONString()
+		previousPrices, err := common.Marshal(billing_setting.GetPluginBillingExprCopy())
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			operation_setting.SelfUseModeEnabled = previousSelfUseMode
+			require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(previousGroups))
+			require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(previousRatios))
+			require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{billing_setting.PluginBillingExprOption: string(previousPrices)}))
+			require.NoError(t, model.DB.Model(&owner).Update("setting", owner.Setting).Error)
+		})
+		operation_setting.SelfUseModeEnabled = false
+		require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"Default","muse-test":"Muse"}`))
+		require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"default":1,"muse-test":1,"canvas-private":1}`))
+		require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+			billing_setting.PluginBillingExprOption: `{"muse::muse-image":"tier(\"image\", u(\"image_count\") * 0.01)","muse::muse-video":"tier(\"720p\", u(\"seconds\") * 0.1)"}`,
+		}))
+		museSetting := `{"task_plugin_key":"muse"}`
+		for _, ch := range []*model.Channel{
+			{Name: "canvas-muse-video", Group: "muse-test", Models: "muse-video,muse-video-2.0"},
+			{Name: "canvas-muse-image", Group: "default", Models: "muse-image"},
+		} {
+			ch.Type = constant.ChannelTypeTaskPlugin
+			ch.Key = "fixture-muse"
+			ch.Status = common.ChannelStatusEnabled
+			ch.Setting = &museSetting
+			require.NoError(t, model.DB.Create(ch).Error)
+			require.NoError(t, ch.AddAbilities(nil))
+		}
+
+		newToken := func(name string) model.Token {
+			return model.Token{UserId: owner.Id, Name: name, Key: "canvas-fixture-" + name, Group: "muse-test",
+				Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true}
+		}
+		museToken := newToken("muse")
+		museToken.ModelLimitsEnabled = true
+		museToken.ModelLimits = "muse-video"
+		require.NoError(t, model.DB.Create(&museToken).Error)
+
+		requestGrant := func(body string) *httptest.ResponseRecorder {
+			request := httptest.NewRequest(http.MethodPost, "/api/user/canvas/grant", strings.NewReader(body))
+			request.Header.Set("Authorization", "Bearer "+ownerSession.AccessToken)
+			request.Header.Set("Content-Type", "application/json")
+			recorder := httptest.NewRecorder()
+			engine.ServeHTTP(recorder, request)
+			return recorder
+		}
+		readToken := func(response *httptest.ResponseRecorder) string {
+			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+			var decoded grantResponse
+			require.NoError(t, common.Unmarshal(response.Body.Bytes(), &decoded))
+			require.NotEmpty(t, decoded.Data.Token)
+			return decoded.Data.Token
+		}
+		bodyForToken := func(id int) string { return fmt.Sprintf(`{"model_token_id":%d}`, id) }
+		defaultGrant := readToken(requestGrant(`{}`))
+		defaultToken, err := service.ResolveCanvasRelayToken(defaultGrant)
+		require.NoError(t, err)
+		assert.Equal(t, ownerKey.Id, defaultToken.Id)
+		_, defaultBoardToken, err := service.CanvasBoardModelToken(defaultGrant)
+		require.NoError(t, err)
+		assert.Equal(t, ownerKey.Id, defaultBoardToken.Id)
+		response := send(http.MethodGet, "/v1/models/catalog", "", defaultGrant)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		assert.NotContains(t, response.Body.String(), `"id":"muse-video"`)
+
+		selectedGrant := readToken(requestGrant(bodyForToken(museToken.Id)))
+		response = send(http.MethodGet, "/v1/models/catalog", "", selectedGrant)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		assert.NotContains(t, response.Body.String(), `"id":"gpt-4o"`)
+		assert.NotContains(t, response.Body.String(), `"id":"muse-video-2.0"`)
+		assert.Contains(t, response.Body.String(), `"id":"muse-video"`)
+		assert.Contains(t, response.Body.String(), `"available":true`)
+		response = send(http.MethodGet, "/v1/canvas-test", "", selectedGrant)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		assert.JSONEq(t, fmt.Sprintf(`{"user_id":%d,"token_id":%d,"has_grant_header":false,"has_authorization":false}`, owner.Id, museToken.Id), response.Body.String())
+		// The default group's key can serve shared images. Choosing this video-only
+		// key must never silently charge the default group for a shared image.
+		_, boardToken, err := service.CanvasBoardModelToken(selectedGrant)
+		require.NoError(t, err)
+		assert.Equal(t, museToken.Id, boardToken.Id)
+
+		t.Run("bad input", func(t *testing.T) {
+			for _, body := range []string{
+				`{"model_token_id":0}`, `{"model_token_id":-1}`, `{"model_token_id":null}`,
+				`{"model_token_id":"1"}`, `{"model_token_id":1.5}`, `{"model_token_id":9223372036854775808}`,
+				`{"model_token_id":`, `{} {}`,
+			} {
+				assert.Equal(t, http.StatusBadRequest, requestGrant(body).Code, body)
+			}
+		})
+		noAccess := newToken("private-group")
+		noAccess.Group = "canvas-private"
+		noQuota := newToken("quota-exhausted")
+		noQuota.UnlimitedQuota = false
+		disabled := newToken("disabled")
+		disabled.Status = common.TokenStatusDisabled
+		expired := newToken("expired")
+		expired.ExpiredTime = time.Now().Add(-time.Minute).Unix()
+		limitedIP := newToken("ip-limited")
+		limitedIP.AllowIps = common.GetPointer("192.0.2.155")
+		limitedModel := newToken("model-limited")
+		limitedModel.ModelLimitsEnabled = true
+		limitedModel.ModelLimits = "gpt-4o"
+		for _, entry := range []*model.Token{&noAccess, &noQuota, &disabled, &expired, &limitedIP, &limitedModel} {
+			require.NoError(t, model.DB.Create(entry).Error)
+		}
+		require.NoError(t, model.DB.Model(&model.User{}).Where("id = ?", owner.Id).Update("setting", `{"accept_unset_model_ratio_model":false}`).Error)
+		unpriced := newToken("unpriced")
+		unpriced.ModelLimitsEnabled = true
+		unpriced.ModelLimits = "muse-video-2.0"
+		require.NoError(t, model.DB.Create(&unpriced).Error)
+		t.Run("unavailable gives the same response", func(t *testing.T) {
+			missing := requestGrant(bodyForToken(unpriced.Id + 1000))
+			require.Equal(t, http.StatusForbidden, missing.Code)
+			assert.Contains(t, missing.Body.String(), "CANVAS_MODEL_TOKEN_UNAVAILABLE")
+			for _, entry := range []model.Token{otherKey, noAccess, noQuota, disabled, expired, limitedIP, limitedModel, unpriced} {
+				response := requestGrant(bodyForToken(entry.Id))
+				if assert.Equal(t, http.StatusForbidden, response.Code, entry.Name) {
+					assert.JSONEq(t, missing.Body.String(), response.Body.String(), entry.Name)
+				}
+			}
+		})
+		require.NoError(t, model.DB.Model(&museToken).Update("status", common.TokenStatusDisabled).Error)
+		assert.Equal(t, http.StatusUnauthorized, send(http.MethodGet, "/v1/models/catalog", "", selectedGrant).Code)
+	})
 
 	const nativeVideoPath = "/v1/videos/task_canvas_owner"
 	t.Run("native video query", func(t *testing.T) {
