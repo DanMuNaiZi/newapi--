@@ -40,13 +40,18 @@ describe('isResponseModelMismatch', () => {
     ['requested', 'exact requested model'],
     ['mapped', 'exact upstream model'],
     ['Requested', 'case-only difference'],
-    ['requested-2026-09-01', 'dated variant of the requested model'],
-    ['mapped-2026-09-01', 'dated variant of the upstream model'],
     ['deepseek/requested', 'provider path in front of the requested model'],
     ['vendor/MAPPED', 'provider path with a case-only difference'],
     ['accounts/vendor/models/requested', 'nested provider path'],
   ])('treats %s as compatible (%s)', (returned) => {
     expect(isResponseModelMismatch(observation(returned))).toBe(false)
+  })
+
+  test.each([
+    ['requested-2026-09-01', 'dated snapshot of the requested model'],
+    ['mapped-2026-09-01', 'dated snapshot of the upstream model'],
+  ])('flags %s as a mismatch (%s)', (returned) => {
+    expect(isResponseModelMismatch(observation(returned))).toBe(true)
   })
 
   test.each([
@@ -67,7 +72,7 @@ describe('isResponseModelMismatch', () => {
           requested_model: 'vendor/requested',
         })
       )
-    ).toBe(false)
+    ).toBe(true)
     expect(
       isResponseModelMismatch(
         observation('vendor/other', { requested_model: 'vendor/requested' })

@@ -563,8 +563,11 @@ export function DetailsDialog(props: DetailsDialogProps) {
   const showAdminIp =
     !!props.log.ip && (showTiming || (props.isAdmin && isTopup))
   const requestModelName = other?.request_model_name ?? props.log.model_name
+  const canSeeActualModel = props.isAdmin && props.canSeeActualModel
+  const adminInfo = other?.admin_info
+  const diagnostics = canSeeActualModel ? adminInfo : undefined
   let actualModelName = ''
-  if (props.canSeeActualModel) {
+  if (canSeeActualModel) {
     if (props.log.actual_model_name) {
       actualModelName = props.log.actual_model_name
     } else if (other?.upstream_model_name) {
@@ -572,10 +575,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
     }
   }
   const showModelMapping =
-    props.canSeeActualModel &&
-    actualModelName !== '' &&
-    actualModelName !== requestModelName
-  const adminInfo = other?.admin_info
+    actualModelName !== '' && actualModelName !== requestModelName
   const topupAuditFields =
     isTopup && props.isAdmin && adminInfo
       ? ([
@@ -1218,9 +1218,25 @@ export function DetailsDialog(props: DetailsDialogProps) {
           />
         )}
 
-        {other?.response_model && (
+        {diagnostics?.response_model && (
           <DetailSection label={t('Response Model')}>
-            <ResponseModelDetails observation={other.response_model} />
+            <ResponseModelDetails observation={diagnostics.response_model} />
+          </DetailSection>
+        )}
+
+        {diagnostics?.upstream_system_fingerprint && (
+          <DetailSection label={t('Upstream Diagnostics')}>
+            <DetailRow
+              label={t('System Fingerprint')}
+              value={
+                <StatusBadge
+                  label={diagnostics.upstream_system_fingerprint}
+                  copyable
+                  className='h-auto max-w-full whitespace-normal'
+                />
+              }
+              mono
+            />
           </DetailSection>
         )}
 

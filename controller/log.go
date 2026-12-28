@@ -143,10 +143,9 @@ func exportLogs(c *gin.Context, all bool) {
 	c.Header("X-Accel-Buffering", "no")
 	c.Status(http.StatusOK)
 
-	showActualModel := all && authz.Can(userId, c.GetInt("role"), authz.UsageLogActualModelView)
 	count := 0
 	writeLog := func(log *model.Log) error {
-		if all && !showActualModel {
+		if all && !authz.Can(userId, c.GetInt("role"), authz.UsageLogActualModelView) {
 			model.HideActualModelNames([]*model.Log{log})
 		}
 		line, err := common.Marshal(log)

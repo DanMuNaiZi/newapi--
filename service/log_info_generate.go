@@ -84,6 +84,9 @@ func AppendRelayLogAdminInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo,
 		if billingModel := relayInfo.GetBillingModelName(); billingModel != "" && billingModel != relayInfo.OriginModelName {
 			other.SetAdmin("billing_model", billingModel)
 		}
+		if relayInfo.SystemFingerprint != "" {
+			other.SetAdmin("upstream_system_fingerprint", relayInfo.SystemFingerprint)
+		}
 		if diagnostics := relayInfo.ConversionDiagnostics(); len(diagnostics) > 0 {
 			other.SetAdmin("conversion_diagnostics", diagnostics)
 		}
@@ -150,14 +153,7 @@ func AppendResponseModelLogInfo(relayInfo *relaycommon.RelayInfo, other *model.L
 		(relayInfo.ChannelMeta == nil || !relayInfo.IsModelMapped) {
 		return
 	}
-	visible := *observation
-	if relayInfo.ChannelMeta != nil && relayInfo.IsModelMapped {
-		visible.RequestedModel = relayInfo.ClientModelName()
-		visible.UpstreamModel = visible.RequestedModel
-		visible.ReturnedModel = relaycommon.ClientVisibleErrorMessage(relayInfo, visible.ReturnedModel)
-		other.SetAdmin("response_model", *observation)
-	}
-	other.SetPublic("response_model", visible)
+	other.SetAdmin("response_model", *observation)
 }
 
 func appendParamOverrideInfo(relayInfo *relaycommon.RelayInfo, other *model.LogOther) {

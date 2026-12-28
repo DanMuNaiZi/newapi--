@@ -57,11 +57,17 @@ const log = usageLogSchema.parse({
 
 function Fixture(props: {
   admin?: boolean
+  canSeeActualModel?: boolean
   visibility?: VisibilityState
   logs?: UsageLog[]
   loading?: boolean
 }) {
-  const columns = useCommonLogsColumns(props.admin ?? true, false)
+  const columns = useCommonLogsColumns(
+    props.admin ?? true,
+    false,
+    false,
+    props.canSeeActualModel
+  )
   const context = useUsageLogsContext()
   const table = useReactTable({
     data: props.logs ?? [log],
@@ -78,7 +84,7 @@ function Fixture(props: {
         table={table}
         logCategory='common'
         isLoading={props.loading}
-        canSeeActualModel={props.admin ?? true}
+        canSeeActualModel={props.canSeeActualModel}
       />
     </>
   )
@@ -98,22 +104,29 @@ function renderLogs(props: Parameters<typeof Fixture>[0] = {}) {
   )
 }
 
-it('shows model mismatch evidence when tapping the mobile model badge', async () => {
-  const user = userEvent.setup()
-  renderLogs({
-    logs: [
-      {
-        ...log,
-        other: JSON.stringify({
-          response_model: {
-            requested_model: longName,
-            upstream_model: 'mapped-model',
-            returned_model: 'unexpected-model',
-          },
-        }),
+const mismatchedLog = {
+  ...log,
+  other: JSON.stringify({
+    admin_info: {
+      response_model: {
+        requested_model: longName,
+        upstream_model: 'mapped-model',
+        returned_model: 'unexpected-model',
       },
-    ],
-  })
+    },
+  }),
+}
+
+it('omits model mismatch evidence for admins without model access', () => {
+  renderLogs({ logs: [mismatchedLog], admin: true, canSeeActualModel: false })
+  const button = screen.getByRole('button', { name: `Model: ${longName}` })
+  expect(button).not.toHaveAttribute('aria-haspopup')
+  expect(screen.queryByText(/unexpected-model/)).not.toBeInTheDocument()
+})
+
+it('shows model mismatch evidence when tapping the mobile model badge with model access', async () => {
+  const user = userEvent.setup()
+  renderLogs({ logs: [mismatchedLog], canSeeActualModel: true })
   await user.click(
     screen.getByRole('button', {
       name: `Model: ${longName}, Response model: unexpected-model`,
@@ -157,15 +170,18 @@ it.each([false, true])(
     const user = userEvent.setup()
     const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
     renderLogs({
+      canSeeActualModel: true,
       logs: [
         {
           ...log,
           other: observed
             ? JSON.stringify({
-                response_model: {
-                  requested_model: longName,
-                  upstream_model: longName,
-                  returned_model: longName,
+                admin_info: {
+                  response_model: {
+                    requested_model: longName,
+                    upstream_model: longName,
+                    returned_model: longName,
+                  },
                 },
               })
             : log.other,
@@ -307,6 +323,7 @@ it('labels a task whose result was returned in the response as synchronous', () 
 it('shows mapped model names in full when inspecting a mobile model badge', async () => {
   const user = userEvent.setup()
   renderLogs({
+    canSeeActualModel: true,
     logs: [
       {
         ...log,

@@ -16,16 +16,20 @@ const (
 	logOtherContentPartsKey = "content_parts"
 )
 
-// legacySensitiveLogOtherKeys are historical top-level fields that must never
-// be written via SetPublic and must be stripped from user-visible projections.
-var legacySensitiveLogOtherKeys = []string{
+// These keys require usage_log.actual_model_view even inside nested plugin reports.
+var actualModelLogKeys = []string{
+	"actual_model_name", "upstream_model_name", "is_model_mapped", "response_model",
+	"requested_model", "upstream_model", "returned_model", "billing_model",
+	"upstream_system_fingerprint", "system_fingerprint",
+}
+
+var legacyAdminLogOtherKeys = append(slices.Clone(actualModelLogKeys), "reject_reason")
+
+var legacySensitiveLogOtherKeys = slices.Concat(legacyAdminLogOtherKeys, []string{
 	"channel_id",
 	"channel_name",
 	"channel_type",
-	"reject_reason",
-	"upstream_model_name",
-	"is_model_mapped",
-}
+})
 
 type logOtherVisibility int
 
@@ -64,12 +68,6 @@ func isReservedLogOtherKey(key string) bool {
 func (o *LogOther) SetPublic(key string, value any) bool {
 	if o == nil || key == "" || isReservedLogOtherKey(key) {
 		return false
-	}
-	if key == "response_model" {
-		encoded, err := common.Marshal(value)
-		if err != nil || !isPublicResponseModel(encoded) {
-			return false
-		}
 	}
 	if o.public == nil {
 		o.public = make(map[string]any)
@@ -209,33 +207,11 @@ func (o *LogOther) MarshalJSON() ([]byte, error) {
 	return common.Marshal(o.toMap())
 }
 
-// Public model observations contain only the three protocol names, and their
-// upstream name has already been reduced to the requested name. The returned
-// name may differ legitimately on an unmapped request.
-func isPublicResponseModel(value common.RawMessage) bool {
-	var fields map[string]common.RawMessage
-	if common.Unmarshal(value, &fields) != nil || len(fields) != 3 {
-		return false
-	}
-	for _, key := range []string{"requested_model", "upstream_model", "returned_model"} {
-		if common.GetJsonType(fields[key]) != "string" {
-			return false
-		}
-	}
-	var requested, upstream, returned string
-	if common.Unmarshal(fields["requested_model"], &requested) != nil ||
-		common.Unmarshal(fields["upstream_model"], &upstream) != nil ||
-		common.Unmarshal(fields["returned_model"], &returned) != nil {
-		return false
-	}
-	return requested != "" && (upstream == "" || upstream == requested)
-}
-
 func normalizeLegacyAdminLogOther(values map[string]json.RawMessage) bool {
 	legacyFields := make(map[string]json.RawMessage)
-	for _, key := range []string{"reject_reason", "upstream_model_name", "is_model_mapped", "response_model"} {
+	for _, key := range legacyAdminLogOtherKeys {
 		value, exists := values[key]
-		if !exists || key == "response_model" && isPublicResponseModel(value) {
+		if !exists {
 			continue
 		}
 		legacyFields[key] = value
@@ -296,10 +272,6 @@ func formatLogOtherJSON(value string, visibility logOtherVisibility) string {
 				delete(values, key)
 				changed = true
 			}
-		}
-		if responseModel, exists := values["response_model"]; exists && !isPublicResponseModel(responseModel) {
-			delete(values, "response_model")
-			changed = true
 		}
 	} else {
 		changed = normalizeLegacyAdminLogOther(values)

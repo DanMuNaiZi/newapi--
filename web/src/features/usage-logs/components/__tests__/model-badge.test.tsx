@@ -396,9 +396,7 @@ it('keeps mapped model details available when the response matches the upstream 
 })
 
 it.each([
-  'requested-model-2026-09-17',
   'REQUESTED-MODEL',
-  'mapped-model-2026-09-17',
   'MAPPED-MODEL',
   'deepseek/requested-model',
   'accounts/vendor/models/MAPPED-MODEL',
@@ -428,5 +426,38 @@ it.each([
     expect(
       screen.queryByText(/this warning alone does not prove model substitution/)
     ).not.toBeInTheDocument()
+  }
+)
+
+it.each(['requested-model-2026-09-17', 'mapped-model-2026-09-17'])(
+  'marks the dated snapshot %s as a response-model mismatch',
+  async (returned) => {
+    const user = userEvent.setup()
+    render(
+      <ModelBadge
+        modelName='requested-model'
+        responseModel={{
+          requested_model: 'requested-model',
+          upstream_model: 'mapped-model',
+          returned_model: returned,
+        }}
+      />
+    )
+
+    expect(screen.getByText(`Response model: ${returned}`)).toBeVisible()
+    expect(
+      screen.getByRole('button', {
+        name: `Model: requested-model, Response model: ${returned}`,
+      })
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole('button', {
+        name: `Model: requested-model, Response model: ${returned}`,
+      })
+    )
+    expect(await screen.findByText(returned)).toBeVisible()
+    expect(
+      screen.getByText(/this warning alone does not prove model substitution/)
+    ).toBeVisible()
   }
 )

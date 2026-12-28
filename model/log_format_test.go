@@ -309,45 +309,37 @@ func TestFormatUserLogsRemovesActualModelFields(t *testing.T) {
 	assert.Contains(t, other, "model_ratio")
 }
 
-func TestResponseModelLogVisibilityPreservesSafePublicObservation(t *testing.T) {
+func TestLegacyResponseModelRequiresActualModelPermission(t *testing.T) {
 	for _, tc := range []struct {
 		name, observation string
-		public            bool
 	}{
-		{"safe mapped observation", `{"requested_model":"requested","upstream_model":"requested","returned_model":"requested"}`, true},
-		{"unmapped returned difference", `{"requested_model":"requested","upstream_model":"requested","returned_model":"requested-2026"}`, true},
-		{"empty upstream declaration", `{"requested_model":"requested","upstream_model":"","returned_model":"returned"}`, true},
-		{"legacy mapped observation", `{"requested_model":"requested","upstream_model":"private-model","returned_model":"private-model"}`, false},
-		{"incomplete historical object", `{"upstream_model":"private-model"}`, false},
-		{"unknown upstream name", `{"requested_model":"requested","upstream_model":null,"returned_model":"private-model"}`, false},
-		{"unknown returned name", `{"requested_model":"requested","upstream_model":"requested","returned_model":null}`, false},
-		{"unexpected historical detail", `{"requested_model":"requested","upstream_model":"requested","returned_model":"requested","private_detail":"private"}`, false},
+		{"same model", `{"requested_model":"requested","upstream_model":"requested","returned_model":"requested"}`},
+		{"unmapped snapshot", `{"requested_model":"requested","upstream_model":"requested","returned_model":"requested-2026-11-12"}`},
+		{"empty upstream declaration", `{"requested_model":"requested","upstream_model":"","returned_model":"returned"}`},
+		{"legacy mapped observation", `{"requested_model":"requested","upstream_model":"private-model","returned_model":"private-model"}`},
+		{"incomplete historical object", `{"upstream_model":"private-model"}`},
+		{"unknown upstream name", `{"requested_model":"requested","upstream_model":null,"returned_model":"private-model"}`},
+		{"unknown returned name", `{"requested_model":"requested","upstream_model":"requested","returned_model":null}`},
+		{"unexpected historical detail", `{"requested_model":"requested","upstream_model":"requested","returned_model":"requested","private_detail":"private"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			other := `{"public_id":9007199254740993,"response_model":` + tc.observation + `}`
+			other := `{"public_id":9007199254740993,"upstream_system_fingerprint":"fp-private","response_model":` + tc.observation + `}`
 			user := []*Log{{Other: other}}
 			formatUserLogs(user, 0)
-			var userFields map[string]common.RawMessage
-			require.NoError(t, common.UnmarshalJsonStr(user[0].Other, &userFields))
-			assert.Equal(t, tc.public, len(userFields["response_model"]) > 0)
-			assert.Contains(t, user[0].Other, `"public_id":9007199254740993`)
-			if tc.public {
-				assert.JSONEq(t, tc.observation, string(userFields["response_model"]))
-			} else {
-				assert.NotContains(t, user[0].Other, "private")
-			}
+			assert.Equal(t, `{"public_id":9007199254740993}`, user[0].Other)
 			admin := []*Log{{Other: other}}
 			FormatAdminLogs(admin)
 			var adminFields map[string]common.RawMessage
 			require.NoError(t, common.UnmarshalJsonStr(admin[0].Other, &adminFields))
-			if tc.public {
-				assert.JSONEq(t, tc.observation, string(adminFields["response_model"]))
-			} else {
-				assert.NotContains(t, adminFields, "response_model")
-				var scoped map[string]common.RawMessage
-				require.NoError(t, common.Unmarshal(adminFields["admin_info"], &scoped))
-				assert.JSONEq(t, tc.observation, string(scoped["response_model"]))
-			}
+			assert.NotContains(t, adminFields, "response_model")
+			assert.NotContains(t, adminFields, "upstream_system_fingerprint")
+			var scoped map[string]common.RawMessage
+			require.NoError(t, common.Unmarshal(adminFields["admin_info"], &scoped))
+			assert.JSONEq(t, tc.observation, string(scoped["response_model"]))
+			assert.Equal(t, `"fp-private"`, string(scoped["upstream_system_fingerprint"]))
+			HideActualModelNames(admin)
+			assert.NotContains(t, admin[0].Other, "response_model")
+			assert.NotContains(t, admin[0].Other, "upstream_system_fingerprint")
 		})
 	}
 }
@@ -388,7 +380,7 @@ func TestHideActualModelNamesRemovesUpstreamModelFields(t *testing.T) {
 	logs := []*Log{{
 		ModelName:       "gpt-5.5",
 		ActualModelName: "gpt-5.4",
-		Other:           `{"request_model_name":"gpt-5.5","upstream_model_name":"legacy-private-model","is_model_mapped":true,"response_model":{"upstream_model":"legacy-private-model"},"admin_info":{"use_channel":[11],"upstream_model_name":"gpt-5.4","is_model_mapped":true,"response_model":{"upstream_model":"gpt-5.4"}},"root_info":{"upstream_model_name":"root-private-model","is_model_mapped":true,"response_model":{"upstream_model":"root-private-model"}}}`,
+		Other:           `{"request_model_name":"gpt-5.5","upstream_model_name":"legacy-private-model","is_model_mapped":true,"response_model":{"upstream_model":"legacy-private-model"},"admin_info":{"use_channel":[11],"upstream_model_name":"gpt-5.4","is_model_mapped":true,"response_model":{"upstream_model":"gpt-5.4"}},"root_info":{"upstream_model_name":"root-private-model","is_model_mapped":true,"response_model":{"upstream_model":"root-private-model"}},"historical":[{"system_fingerprint":"fp-legacy","upstream_model":"legacy-upstream","returned_model":"legacy-returned","requested_model":"legacy-requested","billing_model":"legacy-billing"}]}`,
 	}}
 
 	HideActualModelNames(logs)
@@ -408,4 +400,11 @@ func TestHideActualModelNamesRemovesUpstreamModelFields(t *testing.T) {
 	assert.NotContains(t, other, "response_model")
 	assert.NotContains(t, logs[0].Other, "legacy-private-model")
 	assert.NotContains(t, logs[0].Other, "root-private-model")
+	for _, privateField := range []string{
+		"system_fingerprint", "fp-legacy", "upstream_model", "legacy-upstream",
+		"returned_model", "legacy-returned", "requested_model", "legacy-requested",
+		"billing_model", "legacy-billing",
+	} {
+		assert.NotContains(t, logs[0].Other, privateField)
+	}
 }

@@ -16,36 +16,55 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { LogOtherData } from '../types'
-
-export type ResponseModelObservation = NonNullable<
-  LogOtherData['response_model']
->
+export type ResponseModelObservation = {
+  requested_model: string
+  upstream_model: string
+  returned_model: string
+}
 
 /**
  * Decide whether an upstream response model deserves a mismatch warning.
  *
  * Mirrors relay/common/response_model.go: ignoring case, the returned name is
- * compatible when it starts with the requested or upstream model (dated
- * versions, variants) or ends with it (provider paths such as
- * "deepseek/deepseek-v4.1-flash"). Nothing is stored; every row is judged
- * with the current rule.
+ * compatible when it starts with the requested or upstream model (variants)
+ * or ends with it (provider paths such as "deepseek/deepseek-v4.1-flash").
+ * Dated snapshots are deliberately treated as mismatches so a concrete
+ * revision such as "gpt-4o-2024-08-06" is visible to operators. Nothing is
+ * stored; every row is judged with the current rule.
  */
 export function isResponseModelMismatch(
   observation: ResponseModelObservation | undefined
 ): boolean {
   if (!observation) return false
-  const returned = (observation.returned_model ?? '').toLowerCase()
-  if (returned.trim() === '') return false
+  const returned = (observation.returned_model ?? '').trim().toLowerCase()
+  if (returned === '') return false
   for (const candidate of [
     observation.requested_model,
     observation.upstream_model,
   ]) {
-    const expected = (candidate ?? '').toLowerCase()
+    const expected = (candidate ?? '').trim().toLowerCase()
     if (expected === '') continue
-    if (returned.startsWith(expected) || returned.endsWith(expected)) {
+    if (returned === expected || returned.endsWith(expected)) {
       return false
     }
+    if (
+      returned.startsWith(expected) &&
+      !isDatedModelSnapshotSuffix(returned.slice(expected.length))
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+function isDatedModelSnapshotSuffix(suffix: string): boolean {
+  if (suffix.length !== 11 || suffix[0] !== '-') return false
+  for (const [index, char] of [...suffix].entries()) {
+    if (index === 0 || index === 5 || index === 8) {
+      if (char !== '-') return false
+      continue
+    }
+    if (char < '0' || char > '9') return false
   }
   return true
 }

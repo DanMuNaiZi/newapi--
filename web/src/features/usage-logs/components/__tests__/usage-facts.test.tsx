@@ -65,7 +65,11 @@ function makeLog(other: LogOtherData): UsageLog {
   }
 }
 
-function renderDetails(other: LogOtherData, promptTokens = 0): QueryClient {
+function renderDetails(
+  other: LogOtherData,
+  promptTokens = 0,
+  access = { isAdmin: false, canSeeActualModel: false }
+): QueryClient {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -81,7 +85,8 @@ function renderDetails(other: LogOtherData, promptTokens = 0): QueryClient {
     <QueryClientProvider client={queryClient}>
       <DetailsDialog
         log={{ ...makeLog(other), prompt_tokens: promptTokens }}
-        isAdmin={false}
+        isAdmin={access.isAdmin}
+        canSeeActualModel={access.canSeeActualModel}
         isRoot={false}
         open
         onOpenChange={() => undefined}
@@ -95,18 +100,38 @@ function rowValue(label: string): string | null {
   return screen.getByText(label).nextElementSibling?.textContent ?? null
 }
 
-test('shows the recorded request and response models in log details', () => {
-  const queryClient = renderDetails({
+const modelDiagnostics = {
+  admin_info: {
     response_model: {
       requested_model: 'requested-model',
       upstream_model: 'mapped-model',
       returned_model: 'unexpected-model',
     },
+    upstream_system_fingerprint: 'fp-private',
+  },
+}
+
+test('shows model diagnostics in global logs with actual model access', () => {
+  const queryClient = renderDetails(modelDiagnostics, 0, {
+    isAdmin: true,
+    canSeeActualModel: true,
   })
   expect(screen.getByText('Response model: unexpected-model')).toBeVisible()
   expect(rowValue('Request Model')).toBe('requested-model')
   expect(rowValue('Upstream Model')).toBe('mapped-model')
   expect(screen.getByText('unexpected-model')).toBeVisible()
+  expect(screen.getByText('fp-private')).toBeVisible()
+  queryClient.clear()
+})
+
+test.each([
+  { isAdmin: true, canSeeActualModel: false },
+  { isAdmin: false, canSeeActualModel: true },
+])('hides model diagnostics for restricted log views: %o', (access) => {
+  const queryClient = renderDetails(modelDiagnostics, 0, access)
+  expect(screen.queryByText('Response Model')).not.toBeInTheDocument()
+  expect(screen.queryByText('Upstream Diagnostics')).not.toBeInTheDocument()
+  expect(screen.queryByText('fp-private')).not.toBeInTheDocument()
   queryClient.clear()
 })
 

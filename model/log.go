@@ -3,6 +3,7 @@ package model
 import (
 	"cmp"
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -172,7 +173,7 @@ func HideActualModelNames(logs []*Log) {
 		if log.Other == "" {
 			continue
 		}
-		projected, changed, err := projectLogModelFields(common.RawMessage(log.Other), actual, log.ModelName, true)
+		projected, changed, err := projectLogModelFields(common.RawMessage(log.Other), actual, log.ModelName)
 		if err != nil {
 			log.Other = "{}"
 		} else if changed {
@@ -183,7 +184,7 @@ func HideActualModelNames(logs []*Log) {
 
 // Project nested plugin reports and localized content before their role scopes
 // are removed. Retaining raw numeric leaves preserves exact ledger identifiers.
-func projectLogModelFields(raw common.RawMessage, actual, requested string, top bool) (common.RawMessage, bool, error) {
+func projectLogModelFields(raw common.RawMessage, actual, requested string) (common.RawMessage, bool, error) {
 	switch common.GetJsonType(raw) {
 	case "object":
 		var fields map[string]common.RawMessage
@@ -192,19 +193,12 @@ func projectLogModelFields(raw common.RawMessage, actual, requested string, top 
 		}
 		changed := false
 		for key, value := range fields {
-			switch key {
-			case "upstream_model_name", "actual_model_name", "is_model_mapped":
+			if slices.Contains(actualModelLogKeys, key) {
 				delete(fields, key)
 				changed = true
 				continue
-			case "response_model":
-				if !top || actual != "" || !isPublicResponseModel(value) {
-					delete(fields, key)
-					changed = true
-					continue
-				}
 			}
-			value, edited, err := projectLogModelFields(value, actual, requested, false)
+			value, edited, err := projectLogModelFields(value, actual, requested)
 			if err != nil {
 				return nil, false, err
 			}
@@ -223,7 +217,7 @@ func projectLogModelFields(raw common.RawMessage, actual, requested string, top 
 		}
 		changed := false
 		for i, item := range items {
-			value, edited, err := projectLogModelFields(item, actual, requested, false)
+			value, edited, err := projectLogModelFields(item, actual, requested)
 			if err != nil {
 				return nil, false, err
 			}

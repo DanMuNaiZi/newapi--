@@ -104,7 +104,7 @@ func init() {
 		{Action: ActionRead, LabelKey: "View usage logs", DescriptionKey: "View global usage logs.", DefaultRoles: admin},
 		{Action: ActionSearch, LabelKey: "Search usage logs", DescriptionKey: "Search and view usage statistics.", DefaultRoles: admin},
 		{Action: ActionExport, LabelKey: "Export usage logs", DescriptionKey: "Export usage log data."},
-		{Action: ActionActualModelView, LabelKey: "View actual models", DescriptionKey: "View the upstream model used for a request.", DefaultRoles: admin},
+		{Action: ActionActualModelView, LabelKey: "View actual models", DescriptionKey: "View the upstream models and system fingerprints used for a request.", DefaultRoles: admin},
 		{Action: ActionAffinityView, LabelKey: "View channel affinity cache", DescriptionKey: "View channel affinity cache statistics.", DefaultRoles: admin},
 	}})
 	registerManagementResource(ResourceModel, "Model Management", admin)

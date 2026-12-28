@@ -33,6 +33,7 @@ import { translateServerText } from '@/lib/server-error-message'
 import type { UsageLog } from '../data/schema'
 import type { LogOtherData } from '../types'
 import { buildQuotaAuditOperation } from './quota-audit-operation'
+import type { ResponseModelObservation } from './response-model'
 
 export { normalizeTierLabel }
 
@@ -247,7 +248,7 @@ export function formatModelName(
   name: string
   isMapped: boolean
   actualModel?: string
-  responseModel?: LogOtherData['response_model']
+  responseModel?: ResponseModelObservation
 } {
   const other = parseLogOther(log.other)
   const requestModel =
@@ -273,7 +274,9 @@ export function formatModelName(
     name: requestModel,
     isMapped,
     actualModel: isMapped ? actualModel : undefined,
-    responseModel: other?.response_model,
+    responseModel: canSeeActualModel
+      ? other?.admin_info?.response_model
+      : undefined,
   }
 }
 

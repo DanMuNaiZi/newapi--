@@ -119,6 +119,6 @@ export function useLogsViewScope() {
     isAdminView,
     isRootView,
     viewAccess,
-    canViewActualModel,
+    canViewActualModel: isAdminView && canViewActualModel,
   }
 }

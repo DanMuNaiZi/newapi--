@@ -25,7 +25,11 @@ import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 import { useUserPreviewStore } from '@/stores/user-preview-store'
 
-import { resolveLogsViewAccess } from '../components/usage-logs-provider'
+import {
+  resolveLogsViewAccess,
+  UsageLogsProvider,
+  useLogsViewScope,
+} from '../components/usage-logs-provider'
 import { useUsageLogAccess } from '../hooks/use-usage-log-access'
 
 afterEach(() => {
@@ -34,6 +38,18 @@ afterEach(() => {
 })
 
 describe('usage log access tier', () => {
+  test('switching to personal logs hides diagnostics even for root', () => {
+    useAuthStore
+      .getState()
+      .auth.setUser({ id: 1, username: 'root', role: ROLE.SUPER_ADMIN })
+    const { result } = renderHook(useLogsViewScope, {
+      wrapper: UsageLogsProvider,
+    })
+    expect(result.current.canViewActualModel).toBe(true)
+    act(() => result.current.setViewScope('self'))
+    expect(result.current.canViewActualModel).toBe(false)
+  })
+
   test('a regular administrator keeps log access when the model grant is revoked and loses global access when read is revoked', () => {
     const operator = { id: 12, username: 'legacy-admin', role: ROLE.ADMIN }
     const setGrants = (read: boolean, actual: boolean) => {

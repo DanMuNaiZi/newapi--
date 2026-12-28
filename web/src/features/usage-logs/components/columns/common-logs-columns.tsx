@@ -353,7 +353,7 @@ export function useCommonLogsColumns(
   isAdmin: boolean,
   isRoot: boolean,
   showBillingSource = false,
-  canSeeActualModel = isAdmin
+  canSeeActualModel = false
 ): ColumnDef<UsageLog>[] {
   const { t } = useTranslation()
   const currency = useSystemConfigStore((state) => state.config.currency)

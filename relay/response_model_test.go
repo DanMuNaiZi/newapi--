@@ -35,9 +35,9 @@ func TestResponseModelComparisonAndLog(t *testing.T) {
 		{name: "mapped model", models: []string{"mapped"}, returned: "mapped"},
 		{name: "different model", models: []string{"other"}, returned: "other", mismatch: true},
 		{name: "case differs", models: []string{"Requested"}, returned: "Requested"},
-		{name: "requested prefix", models: []string{"requested-2026-09-01"}, returned: "requested-2026-09-01"},
+		{name: "requested dated snapshot", models: []string{"requested-2026-09-01"}, returned: "requested-2026-09-01", mismatch: true},
 		{name: "mapped case differs", models: []string{"MAPPED"}, returned: "MAPPED"},
-		{name: "mapped prefix", models: []string{"mapped-2026-09-01"}, returned: "mapped-2026-09-01"},
+		{name: "mapped dated snapshot", models: []string{"mapped-2026-09-01"}, returned: "mapped-2026-09-01", mismatch: true},
 		{name: "reverse prefix still warns", models: []string{"request"}, returned: "request", mismatch: true},
 		{name: "suffix", models: []string{"other-requested"}, returned: "other-requested"},
 		{name: "provider path", models: []string{"vendor/requested"}, returned: "vendor/requested"},
@@ -63,31 +63,24 @@ func TestResponseModelComparisonAndLog(t *testing.T) {
 			}
 			other := service.GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1)
 			var stored struct {
-				ResponseModel *relaycommon.ResponseModel `json:"response_model"`
+				Admin struct {
+					ResponseModel *relaycommon.ResponseModel `json:"response_model"`
+				} `json:"admin_info"`
 			}
 			require.NoError(t, common.UnmarshalJsonStr(other.JSONString(), &stored))
+			assert.NotContains(t, other.Snapshot(), "response_model")
 			if tc.returned == "" {
-				assert.Nil(t, stored.ResponseModel)
+				assert.Nil(t, stored.Admin.ResponseModel)
 				return
 			}
-			require.NotNil(t, stored.ResponseModel)
-			expectedVisible := &relaycommon.ResponseModel{
-				RequestedModel: "requested",
-				UpstreamModel:  "requested",
-				ReturnedModel:  relaycommon.ClientVisibleErrorMessage(info, tc.returned),
-			}
+			require.NotNil(t, stored.Admin.ResponseModel)
 			assert.Equal(t, &relaycommon.ResponseModel{
-				RequestedModel: expectedVisible.RequestedModel,
-				UpstreamModel:  expectedVisible.UpstreamModel,
-				ReturnedModel:  expectedVisible.ReturnedModel,
-			}, stored.ResponseModel)
-			snapshot := other.Snapshot()
-			adminInfo, ok := snapshot["admin_info"].(map[string]any)
-			require.True(t, ok)
-			assert.Equal(t, *info.ResponseModel, adminInfo["response_model"])
+				RequestedModel: "requested",
+				UpstreamModel:  "mapped",
+				ReturnedModel:  tc.returned,
+			}, stored.Admin.ResponseModel)
 			assert.NotContains(t, other.JSONString(), "mismatch")
-			assert.Equal(t, expectedVisible.Mismatch(), stored.ResponseModel.Mismatch())
-			assert.Equal(t, tc.mismatch, info.ResponseModel.Mismatch())
+			assert.Equal(t, tc.mismatch, stored.Admin.ResponseModel.Mismatch())
 			assert.Equal(t, "mapped", info.UpstreamModelName)
 		})
 	}
@@ -118,22 +111,15 @@ func TestResponseModelLogOmitsUnchangedModel(t *testing.T) {
 			info.ObserveResponseModel(tc.returned)
 			other := service.GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1)
 			require.NotNil(t, info.ResponseModel)
-			assert.Equal(t, float64(1), other.Snapshot()["model_ratio"])
+			snapshot := other.Snapshot()
+			assert.Equal(t, float64(1), snapshot["model_ratio"])
+			assert.NotContains(t, snapshot, "response_model")
+			adminInfo, ok := snapshot["admin_info"].(map[string]any)
+			require.True(t, ok)
 			if tc.record {
-				expectedVisible := *info.ResponseModel
-				if tc.mapped {
-					expectedVisible.RequestedModel = info.ClientModelName()
-					expectedVisible.UpstreamModel = expectedVisible.RequestedModel
-					expectedVisible.ReturnedModel = relaycommon.ClientVisibleErrorMessage(info, expectedVisible.ReturnedModel)
-				}
-				assert.Equal(t, expectedVisible, other.Snapshot()["response_model"])
-				if tc.mapped {
-					adminInfo, ok := other.Snapshot()["admin_info"].(map[string]any)
-					require.True(t, ok)
-					assert.Equal(t, *info.ResponseModel, adminInfo["response_model"])
-				}
+				assert.Equal(t, *info.ResponseModel, adminInfo["response_model"])
 			} else {
-				assert.NotContains(t, other.Snapshot(), "response_model")
+				assert.NotContains(t, adminInfo, "response_model")
 			}
 		})
 	}
@@ -164,7 +150,7 @@ func TestResponseModelExpectedProviderPath(t *testing.T) {
 		mismatch  bool
 	}{
 		{name: "requested carries provider path", requested: "vendor/requested", returned: "requested", mismatch: true},
-		{name: "same provider path on both sides", requested: "vendor/requested", returned: "vendor/requested-2026-09-01"},
+		{name: "dated provider snapshot is visible", requested: "vendor/requested", returned: "vendor/requested-2026-09-01", mismatch: true},
 		{name: "provider path alone does not match", requested: "vendor/requested", returned: "vendor", mismatch: true},
 		{name: "different model behind same provider still warns", requested: "vendor/requested", returned: "vendor/other", mismatch: true},
 	} {
@@ -187,9 +173,11 @@ func TestResponseModelRetryResetsObservation(t *testing.T) {
 	info := &relaycommon.RelayInfo{OriginModelName: "requested"}
 	info.InitChannelMeta(c)
 	info.ObserveResponseModel("other")
+	info.ObserveSystemFingerprint("fp-before-retry")
 	require.True(t, info.ResponseModel.Mismatch())
 	info.InitChannelMeta(c)
 	assert.Nil(t, info.ResponseModel)
+	assert.Empty(t, info.SystemFingerprint)
 	info.ObserveResponseModel("requested")
 	assert.False(t, info.ResponseModel.Mismatch())
 }
@@ -255,13 +243,7 @@ func TestResponseModelHandlersCaptureBeforeConversion(t *testing.T) {
 			assert.Equal(t, &relaycommon.ResponseModel{RequestedModel: "requested", UpstreamModel: "mapped", ReturnedModel: "returned"}, info.ResponseModel)
 			assert.True(t, info.ResponseModel.Mismatch())
 			other := service.GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1)
-			visibleReturned := "returned"
-			if tc.name == "claude stream" || tc.name == "claude to responses stream" {
-				// Claude streaming retains the observed model as its upstream alias.
-				// That alias must be masked while the admin observation stays intact.
-				visibleReturned = "requested"
-			}
-			assert.Equal(t, relaycommon.ResponseModel{RequestedModel: "requested", UpstreamModel: "requested", ReturnedModel: visibleReturned}, other.Snapshot()["response_model"])
+			assert.NotContains(t, other.Snapshot(), "response_model")
 			admin, ok := other.Snapshot()["admin_info"].(map[string]any)
 			require.True(t, ok)
 			assert.Equal(t, *info.ResponseModel, admin["response_model"])
@@ -294,4 +276,83 @@ func TestResponseModelDoesNotRecordSynthesizedModel(t *testing.T) {
 	})
 	require.Nil(t, apiErr)
 	assert.Nil(t, info.ResponseModel)
+}
+
+func TestSystemFingerprintHandlersCaptureAndLog(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	previousTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = previousTimeout })
+	chat := `{"id":"chat_fp","model":"returned","system_fingerprint":"fp-chat","choices":[{"index":0,"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":3,"total_tokens":5}}`
+	chatStream := "data: " + `{"id":"chat_fp","model":"returned","system_fingerprint":"fp-stream","choices":[{"index":0,"delta":{"role":"assistant","content":"hello"}}]}` + "\n\ndata: " + `{"id":"chat_fp","choices":[],"usage":{"prompt_tokens":2,"completion_tokens":3,"total_tokens":5}}` + "\n\ndata: [DONE]\n\n"
+	for _, tc := range []struct {
+		name        string
+		body        string
+		format      types.RelayFormat
+		stream      bool
+		fingerprint string
+		handler     func(*gin.Context, *relaycommon.RelayInfo, *http.Response) (*dto.Usage, *types.NewAPIError)
+	}{
+		{
+			name:        "chat",
+			body:        chat,
+			format:      types.RelayFormatOpenAI,
+			fingerprint: "fp-chat",
+			handler:     openai.OpenaiHandler,
+		},
+		{
+			name:        "chat stream",
+			body:        chatStream,
+			format:      types.RelayFormatOpenAI,
+			stream:      true,
+			fingerprint: "fp-stream",
+			handler:     openai.OaiStreamHandler,
+		},
+		{
+			name:        "chat to responses",
+			body:        chat,
+			format:      types.RelayFormatOpenAIResponses,
+			fingerprint: "fp-chat",
+			handler:     openai.OaiChatToResponsesHandler,
+		},
+		{
+			name:        "chat to responses stream",
+			body:        chatStream,
+			format:      types.RelayFormatOpenAIResponses,
+			stream:      true,
+			fingerprint: "fp-stream",
+			handler:     openai.OaiChatToResponsesStreamHandler,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+			info := &relaycommon.RelayInfo{
+				OriginModelName: "requested",
+				RelayFormat:     tc.format,
+				RelayMode:       relayconstant.RelayModeChatCompletions,
+				IsStream:        tc.stream,
+				DisablePing:     true,
+				StartTime:       time.Now(),
+				ChannelMeta:     &relaycommon.ChannelMeta{UpstreamModelName: "mapped"},
+			}
+			usage, apiErr := tc.handler(c, info, &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     make(http.Header),
+				Body:       io.NopCloser(strings.NewReader(tc.body)),
+			})
+			require.Nil(t, apiErr)
+			require.NotNil(t, usage)
+			assert.Equal(t, tc.fingerprint, info.SystemFingerprint)
+			if tc.name == "chat" {
+				assert.Contains(t, w.Body.String(), `"system_fingerprint":"fp-chat"`)
+			}
+
+			other := service.GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1)
+			adminInfo, ok := other.Snapshot()["admin_info"].(map[string]any)
+			require.True(t, ok)
+			assert.Equal(t, tc.fingerprint, adminInfo["upstream_system_fingerprint"])
+		})
+	}
 }

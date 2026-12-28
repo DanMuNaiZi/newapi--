@@ -13,18 +13,43 @@ type ResponseModel struct {
 }
 
 // matches reports whether an upstream declaration is compatible with the
-// requested or upstream model: equal ignoring case, a dated or variant name
+// requested or upstream model: equal ignoring case, a non-dated variant name
 // that extends it, or the same name behind a provider path such as
-// "deepseek/deepseek-v4.1-flash".
+// "deepseek/deepseek-v4.1-flash". A dated snapshot is deliberately treated as
+// a mismatch so operators can see when an alias resolved to a concrete
+// revision such as "gpt-4o-2024-08-06".
 func (r *ResponseModel) matches(model string) bool {
-	returned := strings.ToLower(model)
+	returned := strings.ToLower(strings.TrimSpace(model))
 	for _, expected := range []string{r.RequestedModel, r.UpstreamModel} {
-		expected = strings.ToLower(expected)
-		if expected != "" && (strings.HasPrefix(returned, expected) || strings.HasSuffix(returned, expected)) {
+		expected = strings.ToLower(strings.TrimSpace(expected))
+		if expected == "" {
+			continue
+		}
+		if returned == expected || strings.HasSuffix(returned, expected) {
+			return true
+		}
+		if strings.HasPrefix(returned, expected) && !isDatedModelSnapshotSuffix(returned[len(expected):]) {
 			return true
 		}
 	}
 	return false
+}
+
+func isDatedModelSnapshotSuffix(suffix string) bool {
+	if len(suffix) != len("-2006-01-02") || suffix[0] != '-' {
+		return false
+	}
+	for i, char := range suffix {
+		switch {
+		case i == 0 || i == 5 || i == 8:
+			if char != '-' {
+				return false
+			}
+		case char < '0' || char > '9':
+			return false
+		}
+	}
+	return true
 }
 
 // Mismatch reports whether the retained upstream declaration disagrees with

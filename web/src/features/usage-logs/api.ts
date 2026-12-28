@@ -44,7 +44,8 @@ function buildApiPath(endpoint: string, isAdmin: boolean): string {
 async function fetchLogs<T>(
   endpoint: string,
   params: T,
-  isAdmin: boolean
+  isAdmin: boolean,
+  requestConfig: ApiRequestConfig = {}
 ): Promise<GetLogsResponse> {
   const paramRecord = params as unknown as Record<string, unknown>
   const queryParams = buildQueryParams({
@@ -53,7 +54,7 @@ async function fetchLogs<T>(
     ...params,
   })
   const path = buildApiPath(endpoint, isAdmin)
-  const res = await api.get(`${path}?${queryParams}`)
+  const res = await api.get(`${path}?${queryParams}`, requestConfig)
   return res.data
 }
 
@@ -74,8 +75,10 @@ async function fetchLogStats<T>(
 // Common Log APIs
 // ============================================================================
 
+// A changed log-view permission must reach the server even while the same
+// URL has an older request in flight.
 export const getAllLogs = (params: GetLogsParams = {}) =>
-  fetchLogs('/api/log', params, true)
+  fetchLogs('/api/log', params, true, { disableDuplicate: true })
 
 export const getUserLogs = (
   params: Omit<GetLogsParams, 'username' | 'channel'> = {}

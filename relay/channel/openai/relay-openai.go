@@ -285,6 +285,9 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 	}
 
 	info.ObserveResponseModel(simpleResponse.Model)
+	if simpleResponse.SystemFingerprint != nil {
+		info.ObserveSystemFingerprint(*simpleResponse.SystemFingerprint)
+	}
 	for _, choice := range simpleResponse.Choices {
 		if choice.FinishReason == constant.FinishReasonContentFilter {
 			info.PerformanceBusinessRejection = true

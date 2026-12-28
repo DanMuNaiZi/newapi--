@@ -24,6 +24,7 @@ import type { PolicyEvent } from '@/features/system-settings/request-policies/ap
 import type { LocalizedTextValue } from '@/lib/localized-text'
 
 import type { UsageLog } from './data/schema'
+import type { ResponseModelObservation } from './lib/response-model'
 // ============================================================================
 // Log Category Types
 // ============================================================================
@@ -209,6 +210,9 @@ export interface LogOtherData {
     local_count_tokens?: boolean
     usage_billing_path?: UsageBillingPath | string
     channel_affinity?: ChannelAffinityInfo
+    // Both diagnostics require usage_log.actual_model_view in the global view.
+    response_model?: ResponseModelObservation
+    upstream_system_fingerprint?: string
     // Top-up audit fields (type=1, admin only)
     payment_method?: string
     callback_payment_method?: string
@@ -292,13 +296,6 @@ export interface LogOtherData {
   is_model_mapped?: boolean
   request_model_name?: string
   upstream_model_name?: string
-  // Diagnostic only. Whether the names disagree is derived in the UI via
-  // isResponseModelMismatch so old rows follow the current comparison rule.
-  response_model?: {
-    requested_model: string
-    upstream_model: string
-    returned_model: string
-  }
   audio_ratio?: number
   audio_completion_ratio?: number
   frt?: number

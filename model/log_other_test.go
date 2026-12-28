@@ -59,9 +59,13 @@ func TestLogOtherRejectsSensitivePublicFields(t *testing.T) {
 		"upstream_model_name",
 		"is_model_mapped",
 		"response_model",
+		"upstream_system_fingerprint",
 	} {
 		assert.False(t, other.SetPublic(key, "must-not-leak"), key)
 	}
+	assert.False(t, other.SetPublic("response_model", map[string]string{
+		"requested_model": "alias", "upstream_model": "alias", "returned_model": "alias-2026-11-12",
+	}))
 	other.MergePublic(map[string]any{
 		"request_path": "/v1/responses",
 		"channel_name": "still-must-not-leak",

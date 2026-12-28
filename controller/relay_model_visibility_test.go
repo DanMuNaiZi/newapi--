@@ -16,8 +16,10 @@ import (
 	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
+	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func TestProcessChannelErrorRecordsRequestedModelAndMasksMappedUpstream(t *testing.T) {
@@ -134,6 +136,15 @@ func TestGetAllLogsHidesMappedUpstreamModelWithoutActualModelPermission(t *testi
 func TestMappedModelInStructuredLogResponses(t *testing.T) {
 	setupTaskPluginBindChannelTest(t)
 	db := model.DB
+	// The export cursor holds a connection while a permission change writes to the main DB.
+	logDB, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	conn, err := logDB.DB()
+	require.NoError(t, err)
+	conn.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, conn.Close()) })
+	require.NoError(t, logDB.AutoMigrate(&model.Log{}))
+	model.LOG_DB = logDB
 	logSetting := operation_setting.GetLogSetting()
 	enabled := logSetting.UserExportEnabled
 	t.Cleanup(func() { logSetting.UserExportEnabled = enabled })
@@ -144,7 +155,19 @@ func TestMappedModelInStructuredLogResponses(t *testing.T) {
 	require.NoError(t, db.Create(user).Error)
 	delegated := &model.User{Username: "model-viewer", AffCode: "model-viewer", Role: common.RoleAuthorizedAdmin, Status: common.UserStatusEnabled}
 	require.NoError(t, db.Create(delegated).Error)
-	require.NoError(t, db.Create(&model.Log{UserId: user.Id, TokenId: 43, ModelName: public, Type: model.LogTypeConsume, Content: "Model " + private, CreatedAt: common.GetTimestamp(), Other: `{"request_model_name":"client-alias","public_id":9007199254740993,"admin_info":{"upstream_model_name":"provider-model-revision","request_plugins":[{"detail":"model provider-model-revision"}]},"content_parts":[{"key":"Model {{model}}","params":{"model":"provider-model-revision"}}]}`}).Error)
+	require.NoError(t, logDB.Create(&model.Log{
+		UserId: user.Id, TokenId: 43, ModelName: public, Type: model.LogTypeConsume, Content: "Model " + private, CreatedAt: common.GetTimestamp(),
+		Other: `{"request_model_name":"client-alias","public_id":9007199254740993,"admin_info":{
+			"upstream_model_name":"provider-model-revision","request_plugins":[{"detail":"model provider-model-revision"}],
+			"response_model":{"requested_model":"client-alias","upstream_model":"provider-model-revision","returned_model":"served-model"},
+			"upstream_system_fingerprint":"fp-private","billing_model":"price-private"},
+            "historical":[{"system_fingerprint":"fp-legacy","upstream_model":"legacy-upstream","returned_model":"legacy-returned","actual_model_name":"legacy-actual"}],"content_parts":[{"key":"Model {{model}}","params":{"model":"provider-model-revision"}}]}`,
+	}).Error)
+	// Older unmapped requests stored the snapshot in the public scope.
+	require.NoError(t, logDB.Create(&model.Log{
+		UserId: user.Id, TokenId: 43, ModelName: public, Type: model.LogTypeConsume, CreatedAt: common.GetTimestamp(),
+		Other: `{"response_model":{"requested_model":"client-alias","upstream_model":"client-alias","returned_model":"client-alias-2026-11-12"}}`,
+	}).Error)
 	for _, tc := range []struct {
 		name    string
 		handler gin.HandlerFunc
@@ -152,7 +175,11 @@ func TestMappedModelInStructuredLogResponses(t *testing.T) {
 		allowed bool
 	}{
 		{"manager", GetAllLogs, common.RoleAuthorizedAdmin, false},
+		{"admin default", GetAllLogs, common.RoleAdminUser, true},
+		{"admin revoke", GetAllLogs, common.RoleAdminUser, false},
+		{"admin revoke export", ExportAllLogs, common.RoleAdminUser, false},
 		{"owner", GetUserLogs, common.RoleCommonUser, false},
+		{"root self view", GetUserLogs, common.RoleRootUser, false},
 		{"token", GetLogByKey, common.RoleCommonUser, false},
 		{"manager export", ExportAllLogs, common.RoleAuthorizedAdmin, false},
 		{"owner export", ExportUserLogs, common.RoleCommonUser, false},
@@ -168,8 +195,8 @@ func TestMappedModelInStructuredLogResponses(t *testing.T) {
 			c, _ := gin.CreateTestContext(w)
 			c.Request = httptest.NewRequest(http.MethodGet, "/api/log/", nil)
 			c.Set("id", user.Id)
-			if strings.HasPrefix(tc.name, "delegated") {
-				require.NoError(t, authz.SetUserPermissionsForRole(delegated.Id, tc.role, authz.PermissionsMap{authz.ResourceUsageLog: {authz.ActionActualModelView: tc.allowed}}))
+			if strings.HasPrefix(tc.name, "delegated") || strings.HasPrefix(tc.name, "admin revoke") {
+				require.NoError(t, authz.SetUserPermissionsForRole(delegated.Id, tc.role, authz.PermissionsMap{authz.ResourceUsageLog: {authz.ActionRead: true, authz.ActionExport: true, authz.ActionActualModelView: tc.allowed}}))
 				c.Set("id", delegated.Id)
 			}
 			c.Set("role", tc.role)
@@ -179,13 +206,58 @@ func TestMappedModelInStructuredLogResponses(t *testing.T) {
 			require.Equal(t, http.StatusOK, w.Code)
 			require.Contains(t, body, public)
 			assert.Contains(t, body, "9007199254740993")
-			if tc.allowed {
-				assert.Contains(t, body, private)
-			} else {
-				assert.NotContains(t, body, private)
+			for _, field := range []string{private, "response_model", "served-model", "client-alias-2026-11-12", "upstream_system_fingerprint", "system_fingerprint", "fp-private", "price-private", "fp-legacy", "legacy-upstream", "legacy-returned", "legacy-actual", "actual_model_name", "upstream_model_name", "upstream_model", "returned_model"} {
+				if tc.allowed {
+					assert.Contains(t, body, field)
+				} else {
+					assert.NotContains(t, body, field)
+				}
 			}
 		})
 	}
+
+	t.Run("export checks a revoked permission before writing the next row", func(t *testing.T) {
+		permissions := authz.PermissionsMap{authz.ResourceUsageLog: {
+			authz.ActionRead: true, authz.ActionExport: true, authz.ActionActualModelView: true,
+		}}
+		require.NoError(t, authz.SetUserPermissionsForRole(delegated.Id, common.RoleAuthorizedAdmin, permissions))
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/log/export", nil)
+		c.Set("id", delegated.Id)
+		c.Set("role", common.RoleAuthorizedAdmin)
+		c.Writer = &permissionRevokingExportWriter{ResponseWriter: c.Writer, revoke: func() {
+			permissions[authz.ResourceUsageLog][authz.ActionActualModelView] = false
+			require.NoError(t, authz.SetUserPermissionsForRole(delegated.Id, common.RoleAuthorizedAdmin, permissions))
+		}}
+
+		ExportAllLogs(c)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		lines := strings.Split(strings.TrimSpace(w.Body.String()), "\n")
+		require.Len(t, lines, 3)
+		assert.Contains(t, lines[0], "client-alias-2026-11-12")
+		for _, secret := range []string{private, "served-model", "fp-private", "price-private", "fp-legacy", "legacy-upstream", "legacy-returned", "legacy-actual"} {
+			assert.NotContains(t, lines[1], secret)
+		}
+		assert.Contains(t, lines[1], public)
+		assert.Contains(t, lines[2], `"success":true`)
+	})
+}
+
+type permissionRevokingExportWriter struct {
+	gin.ResponseWriter
+	revoke func()
+}
+
+func (w *permissionRevokingExportWriter) Write(data []byte) (int, error) {
+	count, err := w.ResponseWriter.Write(data)
+	if err == nil && w.revoke != nil {
+		revoke := w.revoke
+		w.revoke = nil
+		revoke()
+	}
+	return count, err
 }
 
 func TestFailedTaskPresenterOnlyReceivesPublicFailure(t *testing.T) {
