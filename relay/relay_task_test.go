@@ -16,6 +16,7 @@ import (
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	pluginruntime "github.com/QuantumNous/new-api/pkg/jsplugin"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
 	kitdto "github.com/QuantumNous/new-api/relaykit/dto"
 	kittypes "github.com/QuantumNous/new-api/relaykit/types"
@@ -51,6 +52,54 @@ func setupRelayChannelDB(t *testing.T) *gorm.DB {
 		require.NoError(t, sqlDB.Close())
 	})
 	return database
+}
+
+func TestMidjourneyFailureMessageOnFetchListAndImage(t *testing.T) {
+	db := setupRelayChannelDB(t)
+	require.NoError(t, db.AutoMigrate(&model.Midjourney{}, &model.ChannelErrorRecord{}))
+	channel := &model.Channel{Name: "mj-display"}
+	require.NoError(t, db.Create(channel).Error)
+	task := &model.Midjourney{
+		UserId: 5, ChannelId: channel.Id, MjId: "mj-failed", Status: "FAILURE",
+		FailReason: "private maintenance", Description: "private description",
+		ImageUrl: "https://private.invalid/image", State: "private state",
+	}
+	require.NoError(t, db.Create(task).Error)
+	service.RecordTaskUpstreamFailure(t.Context(), service.MidjourneyFailureDisplayTask(task))
+	records, _, err := model.GetChannelErrorRecords(model.ChannelErrorRecordQuery{ChannelID: channel.Id})
+	require.NoError(t, err)
+	require.Len(t, records, 1)
+	const approved = "Image generation is temporarily unavailable."
+	_, err = model.UpdateChannelErrorDisplayRule(channel.Id, records[0].ID, kitdto.ChannelErrorDisplayRule{
+		Mode: kitdto.ChannelErrorDisplayModeCustom, StatusCode: http.StatusServiceUnavailable, Message: approved,
+	})
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		path string
+		mode int
+	}{
+		{"/mj/task/mj-failed/fetch", relayconstant.RelayModeMidjourneyTaskFetch},
+		{"/mj/task/list-by-condition", relayconstant.RelayModeMidjourneyTaskFetchByCondition},
+		{"/mj/image/mj-failed", 0},
+	} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set("id", task.UserId)
+		c.Params = gin.Params{{Key: "id", Value: task.MjId}}
+		c.Request = httptest.NewRequest(http.MethodGet, tc.path, nil)
+		if tc.mode == relayconstant.RelayModeMidjourneyTaskFetchByCondition {
+			c.Request = httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(`{"ids":["mj-failed"]}`))
+		}
+		if tc.mode == 0 {
+			RelayMidjourneyImage(c)
+			assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+		} else {
+			require.Nil(t, RelayMidjourneyTask(c, tc.mode))
+			assert.Equal(t, http.StatusOK, w.Code)
+		}
+		assert.Contains(t, w.Body.String(), approved, tc.path)
+		assert.NotContains(t, w.Body.String(), "private", tc.path)
+	}
 }
 
 func TestRealtimeFetchAppliesChannelHeaderOverrides(t *testing.T) {

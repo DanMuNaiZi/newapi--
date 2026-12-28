@@ -78,11 +78,18 @@ function makeLog(other: LogOtherData, type = 2): UsageLog {
 function DetailPreview(props: {
   other: LogOtherData
   isAdmin: boolean
+  canSeeUpstreamError?: boolean
   type?: number
 }) {
   const table = useReactTable({
     data: [makeLog(props.other, props.type)],
-    columns: useCommonLogsColumns(props.isAdmin, false),
+    columns: useCommonLogsColumns(
+      props.isAdmin,
+      false,
+      false,
+      false,
+      props.canSeeUpstreamError
+    ),
     getCoreRowModel: getCoreRowModel(),
   })
   const cell = table
@@ -122,11 +129,21 @@ afterEach(() => {
   client.clear()
   useSystemConfigStore.getState().setConfig(previousConfig)
 })
-function renderPreview(other: LogOtherData, isAdmin = true, type?: number) {
+function renderPreview(
+  other: LogOtherData,
+  isAdmin = true,
+  type?: number,
+  canSeeUpstreamError = false
+) {
   render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={client}>
-        <DetailPreview other={other} isAdmin={isAdmin} type={type} />
+        <DetailPreview
+          other={other}
+          isAdmin={isAdmin}
+          type={type}
+          canSeeUpstreamError={canSeeUpstreamError}
+        />
       </QueryClientProvider>
     </I18nextProvider>
   )
@@ -326,6 +343,63 @@ test('quota saturation remains first and only billing adds to the counter', () =
     },
   })
   expect(preview.textContent).toBe('Quota clamped+1')
+})
+
+test.each([
+  { isAdmin: true, hasGrant: true, visible: true },
+  { isAdmin: true, hasGrant: false, visible: false },
+  { isAdmin: false, hasGrant: true, visible: false },
+])(
+  'upstream error visibility requires both admin view and a diagnostics grant ($isAdmin / $hasGrant)',
+  async ({ isAdmin, hasGrant, visible }) => {
+    const diagnostic = 'Upstream maintenance; contact private-provider.example'
+    const preview = renderPreview(
+      {
+        model_price: 0.25,
+        admin_info: {
+          upstream_error: diagnostic,
+          upstream_system_fingerprint: 'private-fingerprint',
+        },
+      },
+      isAdmin,
+      undefined,
+      hasGrant
+    )
+    expect(screen.queryByText(diagnostic)).not.toBeInTheDocument()
+    fireEvent.click(preview)
+    const dialog = within(await screen.findByRole('dialog'))
+    if (visible) {
+      expect(dialog.getByText(diagnostic)).toBeVisible()
+    } else {
+      expect(dialog.queryByText(diagnostic)).not.toBeInTheDocument()
+    }
+    expect(dialog.queryByText('private-fingerprint')).not.toBeInTheDocument()
+  }
+)
+
+test('an open log stops displaying diagnostics after its grant is revoked', async () => {
+  const diagnostic = 'Upstream maintenance window'
+  const other = {
+    model_price: 0.25,
+    admin_info: { upstream_error: diagnostic },
+  }
+  const { rerender } = render(
+    <DetailPreview other={other} isAdmin canSeeUpstreamError />,
+    {
+      wrapper: ({ children }) => (
+        <I18nextProvider i18n={i18n}>
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        </I18nextProvider>
+      ),
+    }
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Per-call · $0.25' }))
+  expect(await screen.findByText(diagnostic)).toBeVisible()
+
+  // The permission update may arrive before the refreshed list response.
+  rerender(<DetailPreview other={other} isAdmin canSeeUpstreamError={false} />)
+
+  expect(screen.queryByText(diagnostic)).not.toBeInTheDocument()
 })
 
 test.each([true, false])(

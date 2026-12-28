@@ -11,10 +11,11 @@ import (
 )
 
 type permissionRoute struct {
-	method     string
-	path       string
-	permission authz.Permission
-	handler    gin.HandlerFunc
+	method                string
+	path                  string
+	permission            authz.Permission
+	additionalPermissions []authz.Permission
+	handler               gin.HandlerFunc
 }
 
 // handlePermissionRoute registers a Casbin-guarded route and declares the same
@@ -50,7 +51,11 @@ func registerChannelRoutes(apiRouter *gin.RouterGroup) {
 	)
 
 	for _, route := range channelPermissionRoutes {
-		handlePermissionRoute(channelRoute, route.method, route.path, route.permission, route.handler)
+		var handlers []gin.HandlerFunc
+		for _, permission := range route.additionalPermissions {
+			handlers = append(handlers, middleware.RequireAccessPermission(permission))
+		}
+		handlePermissionRoute(channelRoute, route.method, route.path, route.permission, append(handlers, route.handler)...)
 	}
 }
 
@@ -63,7 +68,7 @@ var channelPermissionRoutes = []permissionRoute{
 	{method: http.MethodGet, path: "/default_base_urls", permission: authz.ChannelRead, handler: controller.GetChannelDefaultBaseURLs},
 	{method: http.MethodGet, path: "/models_enabled", permission: authz.ChannelRead, handler: controller.EnabledListModels},
 	{method: http.MethodGet, path: "/ops", permission: authz.ChannelRead, handler: controller.GetChannelOps},
-	{method: http.MethodGet, path: "/:id/errors", permission: authz.ChannelRead, handler: controller.GetChannelErrors},
+	{method: http.MethodGet, path: "/:id/errors", permission: authz.ChannelRead, additionalPermissions: []authz.Permission{authz.UsageLogUpstreamErrorView}, handler: controller.GetChannelErrors},
 	{method: http.MethodGet, path: "/:id", permission: authz.ChannelRead, handler: controller.GetChannel},
 	{method: http.MethodGet, path: "/:id/usage-summary", permission: authz.ChannelRead, handler: controller.GetChannelUsageSummary},
 	{method: http.MethodGet, path: "/test", permission: authz.ChannelOperate, handler: controller.TestAllChannels},
@@ -74,7 +79,7 @@ var channelPermissionRoutes = []permissionRoute{
 	{method: http.MethodPost, path: "/", permission: authz.ChannelSensitiveWrite, handler: controller.AddChannel},
 	{method: http.MethodPut, path: "/", permission: authz.ChannelWrite, handler: controller.UpdateChannel},
 	{method: http.MethodPut, path: "/:id/error-display", permission: authz.ChannelWrite, handler: controller.UpdateChannelErrorDisplay},
-	{method: http.MethodPut, path: "/:id/errors/:error_id/display", permission: authz.ChannelWrite, handler: controller.UpdateChannelErrorRecordDisplay},
+	{method: http.MethodPut, path: "/:id/errors/:error_id/display", permission: authz.ChannelWrite, additionalPermissions: []authz.Permission{authz.UsageLogUpstreamErrorView}, handler: controller.UpdateChannelErrorRecordDisplay},
 	{method: http.MethodPost, path: "/status/batch", permission: authz.ChannelOperate, handler: controller.BatchUpdateChannelStatus},
 	{method: http.MethodPost, path: "/:id/status", permission: authz.ChannelOperate, handler: controller.UpdateChannelStatus},
 	{method: http.MethodDelete, path: "/disabled", permission: authz.ChannelSensitiveWrite, handler: controller.DeleteDisabledChannel},

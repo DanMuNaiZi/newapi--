@@ -532,7 +532,7 @@ func (a *TaskAdaptor) ParseResponse(c *gin.Context, resp *http.Response, info *r
 			client = c
 		}
 		var stopped bool
-		responseBody, stopped, err = a.readSubmitEvents(c.Request.Context(), resp, a.submitContext(c, info), submitEventStream{client: client, frameLimit: replyLimit})
+		responseBody, stopped, err = a.readSubmitEvents(c.Request.Context(), resp, a.submitContext(c, info), submitEventStream{client: client, info: info, frameLimit: replyLimit})
 		relayed = client != nil && c.Writer.Written()
 		a.keepReservation = stopped
 	} else {
@@ -1037,6 +1037,9 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(task *model.Task) ([]byte, error) {
 	})
 	if !claimed {
 		return nil, fmt.Errorf("plugin does not claim openai_video")
+	}
+	if task.Status == model.TaskStatusFailure {
+		return common.Marshal(service.PublicOpenAIVideoTask(task))
 	}
 	view, err := service.BuildTaskPluginView(task)
 	if err != nil {

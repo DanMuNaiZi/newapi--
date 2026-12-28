@@ -24,7 +24,7 @@ func TestNormalizeUpstreamErrorDisplaySettingsRejectsPersistedInvalidValues(t *t
 		Message:     strings.Repeat("x", MaxUpstreamErrorDisplayMessageRunes+1),
 	})
 
-	assert.True(t, settings.ShowDetails)
+	assert.False(t, settings.ShowDetails)
 	assert.Equal(t, http.StatusServiceUnavailable, settings.StatusCode)
 	assert.Equal(t, DefaultUpstreamErrorDisplayMessage, settings.Message)
 }
@@ -85,7 +85,6 @@ func TestChannelErrorDisplayRuleValidate(t *testing.T) {
 	validModes := []ChannelErrorDisplayMode{
 		ChannelErrorDisplayModeInherit,
 		ChannelErrorDisplayModeGeneric,
-		ChannelErrorDisplayModeOriginal,
 	}
 	for _, mode := range validModes {
 		t.Run(string(mode), func(t *testing.T) {
@@ -100,6 +99,7 @@ func TestChannelErrorDisplayRuleValidate(t *testing.T) {
 	}).Validate())
 
 	invalidRules := []ChannelErrorDisplayRule{
+		{Mode: ChannelErrorDisplayModeOriginal},
 		{Mode: "invalid"},
 		{Mode: ChannelErrorDisplayModeCustom, StatusCode: 399, Message: "custom message"},
 		{Mode: ChannelErrorDisplayModeCustom, StatusCode: http.StatusBadRequest, Message: ""},

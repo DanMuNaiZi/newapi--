@@ -16,6 +16,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/i18n"
+	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	relaychannel "github.com/QuantumNous/new-api/relay/channel"
@@ -70,7 +71,34 @@ func parseStatusFilter(statusParam string) int {
 	}
 }
 
-func clearChannelInfo(channel *model.Channel) {
+func visibleChannelStatusReason(reason string, canViewError bool) string {
+	switch reason {
+	case model.ChannelStatusReasonAllKeysDisabled, model.ChannelStatusReasonPluginLoginRequired, model.ChannelStatusReasonPluginNeedsLogin:
+		return reason
+	}
+	if canViewError {
+		return common.SanitizeUpstreamErrorMessage(reason)
+	}
+	return ""
+}
+
+func clearChannelInfo(channel *model.Channel, canViewError bool) {
+	if channel.OtherInfo != "" {
+		var info map[string]common.RawMessage
+		if common.UnmarshalJsonStr(channel.OtherInfo, &info) != nil {
+			channel.OtherInfo = "{}"
+		} else if raw, exists := info["status_reason"]; exists {
+			delete(info, "status_reason")
+			var reason string
+			if common.Unmarshal(raw, &reason) == nil {
+				if visible := visibleChannelStatusReason(reason, canViewError); visible != "" {
+					info["status_reason"], _ = common.Marshal(visible)
+				}
+			}
+			data, _ := common.Marshal(info)
+			channel.OtherInfo = string(data)
+		}
+	}
 	channel.BalanceDetail = channel.GetBalanceDetail()
 	if channel.ChannelInfo.IsMultiKey {
 		channel.ChannelInfo.MultiKeyDisabledReason = nil
@@ -288,8 +316,10 @@ func GetAllChannels(c *gin.Context) {
 		}
 	}
 
+	c.Header("Cache-Control", "no-store")
+	canViewError := middleware.CanAccessPermission(c, authz.UsageLogUpstreamErrorView)
 	for _, datum := range channelData {
-		clearChannelInfo(datum)
+		clearChannelInfo(datum, canViewError)
 	}
 
 	countQuery := buildChannelListQuery(groupFilter, statusFilter, -1)
@@ -483,8 +513,10 @@ func SearchChannels(c *gin.Context) {
 
 	pagedData := channelData[startIdx:endIdx]
 
+	c.Header("Cache-Control", "no-store")
+	canViewError := middleware.CanAccessPermission(c, authz.UsageLogUpstreamErrorView)
 	for _, datum := range pagedData {
-		clearChannelInfo(datum)
+		clearChannelInfo(datum, canViewError)
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -511,7 +543,8 @@ func GetChannel(c *gin.Context) {
 		return
 	}
 	if channel != nil {
-		clearChannelInfo(channel)
+		c.Header("Cache-Control", "no-store")
+		clearChannelInfo(channel, middleware.CanAccessPermission(c, authz.UsageLogUpstreamErrorView))
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -1496,7 +1529,7 @@ func UpdateChannel(c *gin.Context) {
 	}
 	recordManageAudit(c, "channel.update", updateAudit)
 	channel.Key = ""
-	clearChannelInfo(&channel.Channel)
+	clearChannelInfo(&channel.Channel, middleware.CanAccessPermission(c, authz.UsageLogUpstreamErrorView))
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -1970,6 +2003,8 @@ func ManageMultiKeys(c *gin.Context) {
 
 	switch request.Action {
 	case "get_key_status":
+		c.Header("Cache-Control", "no-store")
+		canViewError := middleware.CanAccessPermission(c, authz.UsageLogUpstreamErrorView)
 		keys := channel.GetKeys()
 
 		// Default pagination parameters
@@ -2012,9 +2047,7 @@ func ManageMultiKeys(c *gin.Context) {
 				if channel.ChannelInfo.MultiKeyDisabledTime != nil {
 					disabledTime = channel.ChannelInfo.MultiKeyDisabledTime[i]
 				}
-				if channel.ChannelInfo.MultiKeyDisabledReason != nil {
-					reason = channel.ChannelInfo.MultiKeyDisabledReason[i]
-				}
+				reason = visibleChannelStatusReason(channel.ChannelInfo.MultiKeyDisabledReason[i], canViewError)
 			}
 
 			// Create key preview (first 10 chars); a plugin credential shows its label.

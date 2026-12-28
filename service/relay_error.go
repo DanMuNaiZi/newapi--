@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 
@@ -93,9 +95,47 @@ func ShouldRetryRelayError(c *gin.Context, openaiErr *types.NewAPIError, retryTi
 	return DecideRelayRetry(c, openaiErr, retryTimes).Action == "retry"
 }
 
-func ProcessChannelError(c *gin.Context, channelError types.ChannelError, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
+// ChannelErrorDisplayPolicy is the snapshot for one upstream attempt. The same
+// approved text is used for the wire response and the public usage log.
+type ChannelErrorDisplayPolicy struct {
+	Default dto.UpstreamErrorDisplaySettings
+	Record  *model.ChannelErrorRecord
+}
+
+func GenericUpstreamErrorMessage() string { return dto.DefaultUpstreamErrorDisplayMessage }
+
+func (p *ChannelErrorDisplayPolicy) publicSettings() dto.UpstreamErrorDisplaySettings {
+	if p == nil {
+		return dto.NormalizeUpstreamErrorDisplaySettings(nil)
+	}
+	if record := p.Record; record != nil && record.DisplayMode == dto.ChannelErrorDisplayModeCustom {
+		rule := dto.ChannelErrorDisplayRule{Mode: record.DisplayMode, StatusCode: record.DisplayStatusCode, Message: record.DisplayMessage}
+		if rule.Validate() == nil {
+			return dto.UpstreamErrorDisplaySettings{Message: strings.TrimSpace(rule.Message), StatusCode: rule.StatusCode}
+		}
+	}
+	// Missing, invalid and legacy original rules must never expose a live provider message.
+	return dto.NormalizeUpstreamErrorDisplaySettings(&p.Default)
+}
+
+func (p *ChannelErrorDisplayPolicy) ClientError(format types.RelayFormat, upstream *types.NewAPIError) *types.NewAPIError {
+	result := upstream.ClientCopy()
+	public := p.publicSettings()
+	if format == types.RelayFormatClaude {
+		result.SetClaudeClientError(public.Message, "upstream_error", types.ErrorCodeUpstreamServiceUnavailable, public.StatusCode)
+	} else {
+		result.SetOpenAIClientError(public.Message, "upstream_error", types.ErrorCodeUpstreamServiceUnavailable, public.StatusCode)
+	}
+	return result
+}
+
+func ProcessChannelError(c *gin.Context, channelError types.ChannelError, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) *ChannelErrorDisplayPolicy {
+	policy := &ChannelErrorDisplayPolicy{Default: dto.NormalizeUpstreamErrorDisplaySettings(nil)}
 	if err == nil {
-		return
+		return policy
+	}
+	if relayInfo != nil && relayInfo.ChannelMeta != nil {
+		policy.Default = dto.NormalizeUpstreamErrorDisplaySettings(relayInfo.ChannelOtherSettings.UpstreamErrorDisplay)
 	}
 	upstreamURLs := common.UpstreamAddresses(c)
 	clientErr := SanitizeClientUpstreamError(relayInfo, err, channelError.UsingKey)
@@ -107,12 +147,55 @@ func ProcessChannelError(c *gin.Context, channelError types.ChannelError, err *t
 		})
 	}
 
-	RecordRelayErrorLog(c, channelError.ChannelId, err, relayInfo, channelError.UsingKey)
+	requestPath := ""
+	if c.Request != nil && c.Request.URL != nil {
+		requestPath = c.Request.URL.Path
+	}
+	requestModel := c.GetString("original_model")
+	multiKeyIndex := 0
+	secrets := []string{channelError.UsingKey}
+	if relayInfo != nil {
+		if relayInfo.ClientModelName() != "" {
+			requestModel = relayInfo.ClientModelName()
+		}
+		if relayInfo.ChannelMeta != nil {
+			multiKeyIndex = relayInfo.ChannelMultiKeyIndex
+			secrets = append(secrets, relayInfo.ApiKey)
+		}
+	}
+	sampleMessage := relaycommon.ClientVisibleErrorMessage(relayInfo, err.MaskSensitiveError(upstreamURLs...))
+	sampleMessage = SanitizeUpstreamErrorMessage(sampleMessage, secrets...)
+	errorType, errorCode := ChannelErrorAuditLabels(relayInfo, err, secrets...)
+	if channelError.ChannelId > 0 && model.DB != nil {
+		record, recordErr := model.UpsertChannelErrorRecord(model.ChannelErrorRecordInput{
+			ChannelID:          channelError.ChannelId,
+			RequestPath:        requestPath,
+			RequestModel:       requestModel,
+			UpstreamStatusCode: err.GetOriginalStatusCode(),
+			FinalStatusCode:    err.StatusCode,
+			ErrorType:          errorType,
+			ErrorCode:          errorCode,
+			SampleMessage:      sampleMessage,
+			RequestID:          c.GetString(common.RequestIdKey),
+			MultiKeyIndex:      multiKeyIndex,
+		})
+		if recordErr != nil {
+			logger.LogWarn(c, fmt.Sprintf("failed to aggregate channel error for channel #%d: %v", channelError.ChannelId, recordErr))
+		} else {
+			policy.Record = record
+		}
+	}
+	recordRelayErrorLog(c, channelError.ChannelId, err, relayInfo, policy, channelError.UsingKey)
+	return policy
 }
 
 // RecordRelayErrorLog writes the error log of a failed relay request when
 // error logs are on. channelId is 0 for a request that reached no channel.
 func RecordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo, secrets ...string) {
+	recordRelayErrorLog(c, channelId, err, relayInfo, nil, secrets...)
+}
+
+func recordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo, policy *ChannelErrorDisplayPolicy, secrets ...string) {
 	if err == nil || !constant.ErrorLogEnabled || !types.IsRecordErrorLog(err) {
 		return
 	}
@@ -132,9 +215,23 @@ func RecordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, 
 	secrets = append(secrets, upstreamURLs...)
 	clientErr := SanitizeClientUpstreamError(relayInfo, err, secrets...)
 	errorType, errorCode := ChannelErrorAuditLabels(relayInfo, err, secrets...)
-	other.SetPublic("error_type", errorType)
-	other.SetPublic("error_code", errorCode)
-	other.SetPublic("status_code", err.StatusCode)
+	diagnostic := clientErr.MaskSensitiveErrorWithStatusCode(upstreamURLs...)
+	public := policy.publicSettings()
+	if policy == nil && err.GetErrorType() == types.ErrorTypeNewAPIError {
+		switch err.GetErrorCode() {
+		case types.ErrorCodeRequestRejected, types.ErrorCodeRequestPluginFailed, types.ErrorCodeResponseRejected:
+			// Local request plugin decisions have their own public contract.
+			public.Message, public.StatusCode = diagnostic, err.StatusCode
+		}
+	}
+	if diagnostic != public.Message {
+		other.SetAdmin("upstream_error", diagnostic)
+	}
+	other.SetAdmin("error_type", errorType)
+	other.SetAdmin("error_code", errorCode)
+	other.SetAdmin("upstream_status_code", err.GetOriginalStatusCode())
+	other.SetPublic("public_error", true)
+	other.SetPublic("status_code", public.StatusCode)
 	AppendRelayLogAdminInfo(c, relayInfo, other)
 	appendRequestPluginRecord(relayInfo, other)
 	AppendResponseModelLogInfo(relayInfo, other)
@@ -144,5 +241,5 @@ func RecordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, 
 		startTime = time.Now()
 	}
 	useTimeSeconds := int(time.Since(startTime).Seconds())
-	model.RecordErrorLog(c, userId, channelId, modelName, tokenName, clientErr.MaskSensitiveErrorWithStatusCode(upstreamURLs...), tokenId, useTimeSeconds, common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
+	model.RecordErrorLog(c, userId, channelId, modelName, tokenName, public.Message, tokenId, useTimeSeconds, common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
 }

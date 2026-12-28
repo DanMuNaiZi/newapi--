@@ -23,13 +23,14 @@ const (
 	ResourceSystemInfo       = "system_info"
 	ResourceLogMaintenance   = "log_maintenance"
 
-	ActionQuota           = "quota"
-	ActionSecurity        = "security"
-	ActionSearch          = "search"
-	ActionExport          = "export"
-	ActionActualModelView = "actual_model_view"
-	ActionAffinityView    = "affinity_view"
-	ActionSensitiveView   = "sensitive_view"
+	ActionQuota             = "quota"
+	ActionSecurity          = "security"
+	ActionSearch            = "search"
+	ActionExport            = "export"
+	ActionActualModelView   = "actual_model_view"
+	ActionUpstreamErrorView = "upstream_error_view"
+	ActionAffinityView      = "affinity_view"
+	ActionSensitiveView     = "sensitive_view"
 )
 
 var (
@@ -38,11 +39,12 @@ var (
 	UserQuota    = Permission{Resource: ResourceUser, Action: ActionQuota}
 	UserSecurity = Permission{Resource: ResourceUser, Action: ActionSecurity}
 
-	UsageLogRead            = Permission{Resource: ResourceUsageLog, Action: ActionRead}
-	UsageLogSearch          = Permission{Resource: ResourceUsageLog, Action: ActionSearch}
-	UsageLogExport          = Permission{Resource: ResourceUsageLog, Action: ActionExport}
-	UsageLogActualModelView = Permission{Resource: ResourceUsageLog, Action: ActionActualModelView}
-	UsageLogAffinityView    = Permission{Resource: ResourceUsageLog, Action: ActionAffinityView}
+	UsageLogRead              = Permission{Resource: ResourceUsageLog, Action: ActionRead}
+	UsageLogSearch            = Permission{Resource: ResourceUsageLog, Action: ActionSearch}
+	UsageLogExport            = Permission{Resource: ResourceUsageLog, Action: ActionExport}
+	UsageLogActualModelView   = Permission{Resource: ResourceUsageLog, Action: ActionActualModelView}
+	UsageLogUpstreamErrorView = Permission{Resource: ResourceUsageLog, Action: ActionUpstreamErrorView}
+	UsageLogAffinityView      = Permission{Resource: ResourceUsageLog, Action: ActionAffinityView}
 
 	ModelRead         = Permission{Resource: ResourceModel, Action: ActionRead}
 	ModelWrite        = Permission{Resource: ResourceModel, Action: ActionWrite}
@@ -105,6 +107,7 @@ func init() {
 		{Action: ActionSearch, LabelKey: "Search usage logs", DescriptionKey: "Search and view usage statistics.", DefaultRoles: admin},
 		{Action: ActionExport, LabelKey: "Export usage logs", DescriptionKey: "Export usage log data."},
 		{Action: ActionActualModelView, LabelKey: "View actual models", DescriptionKey: "View the upstream models and system fingerprints used for a request.", DefaultRoles: admin},
+		{Action: ActionUpstreamErrorView, LabelKey: "View upstream errors", DescriptionKey: "View upstream error diagnostics in usage logs and channel error records."},
 		{Action: ActionAffinityView, LabelKey: "View channel affinity cache", DescriptionKey: "View channel affinity cache statistics.", DefaultRoles: admin},
 	}})
 	registerManagementResource(ResourceModel, "Model Management", admin)

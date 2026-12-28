@@ -56,15 +56,11 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  ADMIN_PERMISSION_ACTIONS,
-  ADMIN_PERMISSION_RESOURCES,
-  hasPermission,
-} from '@/lib/admin-permissions'
 import { formatTimestampToDate } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { getChannelErrors, updateChannelErrorRecordDisplay } from '../../api'
+import { useChannelManagementAccess } from '../../hooks/use-channel-management-access'
 import {
   channelErrorDisplayRuleDefaults,
   channelErrorDisplayRuleSchema,
@@ -94,12 +90,7 @@ const EMPTY_FILTERS: FilterState = {
   keyword: '',
 }
 
-const MODE_OPTIONS: ChannelErrorDisplayMode[] = [
-  'inherit',
-  'generic',
-  'original',
-  'custom',
-]
+const MODE_OPTIONS = channelErrorDisplayRuleSchema.shape.display_mode.options
 
 export function ChannelErrorRecordsDialog({
   open,
@@ -107,12 +98,9 @@ export function ChannelErrorRecordsDialog({
 }: ChannelErrorRecordsDialogProps) {
   const { t } = useTranslation()
   const { currentRow } = useChannels()
-  const currentUser = useAuthStore((state) => state.auth.user)
-  const canEdit = hasPermission(
-    currentUser,
-    ADMIN_PERMISSION_RESOURCES.CHANNEL,
-    ADMIN_PERMISSION_ACTIONS.WRITE
-  )
+  const userId = useAuthStore((state) => state.auth.user?.id)
+  const { canWrite, canReadErrorRecords } = useChannelManagementAccess()
+  const canEdit = canReadErrorRecords && canWrite
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: 10,
@@ -136,7 +124,7 @@ export function ChannelErrorRecordsDialog({
     setFilters(EMPTY_FILTERS)
     setEditingRecord(null)
     form.reset(channelErrorDisplayRuleDefaults())
-  }, [form, open, currentRow?.id])
+  }, [form, open, channelId, userId])
 
   const queryParams = useMemo<GetChannelErrorsParams>(() => {
     const statusCode = Number(filters.statusCode)
@@ -153,13 +141,23 @@ export function ChannelErrorRecordsDialog({
   }, [filters, pagination])
 
   const errorsQuery = useQuery({
-    queryKey: ['channels', currentRow?.id, 'errors', queryParams],
-    enabled: open && Boolean(channelId),
-    queryFn: async () => {
+    queryKey: [
+      'channels',
+      channelId,
+      'errors',
+      userId,
+      canReadErrorRecords,
+      queryParams,
+    ],
+    enabled: open && canReadErrorRecords && Boolean(channelId),
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    queryFn: async ({ signal }) => {
       if (!channelId) {
         throw new Error(t('Failed to load error records'))
       }
-      const response = await getChannelErrors(channelId, queryParams)
+      const response = await getChannelErrors(channelId, queryParams, signal)
       if (!response.success) {
         throw new Error(response.message || t('Failed to load error records'))
       }
@@ -236,8 +234,8 @@ export function ChannelErrorRecordsDialog({
     const labels: Record<ChannelErrorDisplayMode, string> = {
       inherit: t('Inherit channel default'),
       generic: t('Generic hidden error'),
-      original: t('Sanitized original error'),
-      custom: t('Custom response'),
+      original: t('Generic hidden error'),
+      custom: t('Approved public message'),
     }
     return labels[mode]
   }
@@ -448,9 +446,7 @@ export function ChannelErrorRecordsDialog({
                     <FormLabel>{t('Display mode')}</FormLabel>
                     <Select
                       value={field.value}
-                      onValueChange={(value) =>
-                        field.onChange(value as ChannelErrorDisplayMode)
-                      }
+                      onValueChange={(value) => field.onChange(value)}
                     >
                       <FormControl>
                         <SelectTrigger className='w-full'>
@@ -507,9 +503,11 @@ export function ChannelErrorRecordsDialog({
                         {...field}
                       />
                     </FormControl>
-                    {selectedMode === 'original' && (
+                    {selectedMode === 'custom' && (
                       <FormDescription>
-                        {t('The upstream error will still be sanitized.')}
+                        {t(
+                          'This message is shown to users when this error matches.'
+                        )}
                       </FormDescription>
                     )}
                     <FormMessage />

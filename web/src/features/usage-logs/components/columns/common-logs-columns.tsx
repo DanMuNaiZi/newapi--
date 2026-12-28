@@ -353,7 +353,8 @@ export function useCommonLogsColumns(
   isAdmin: boolean,
   isRoot: boolean,
   showBillingSource = false,
-  canSeeActualModel = false
+  canSeeActualModel = false,
+  canSeeUpstreamError = false
 ): ColumnDef<UsageLog>[] {
   const { t } = useTranslation()
   const currency = useSystemConfigStore((state) => state.config.currency)
@@ -897,6 +898,7 @@ export function useCommonLogsColumns(
                 isAdmin={isAdmin}
                 isRoot={isRoot}
                 canSeeActualModel={canSeeActualModel}
+                canSeeUpstreamError={canSeeUpstreamError}
                 open={dialogOpen}
                 onOpenChange={setDialogOpen}
               />
@@ -911,5 +913,13 @@ export function useCommonLogsColumns(
     return columns
     // Log formatters read currency settings from the store.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t, isAdmin, isRoot, showBillingSource, canSeeActualModel, currency])
+  }, [
+    t,
+    isAdmin,
+    isRoot,
+    showBillingSource,
+    canSeeActualModel,
+    canSeeUpstreamError,
+    currency,
+  ])
 }

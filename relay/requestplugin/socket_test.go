@@ -15,6 +15,7 @@ import (
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -416,6 +417,19 @@ func TestTaskReport(t *testing.T) {
 	assert.JSONEq(t, `{"quota":1200,"usd":0.0024}`, got.Get("cost").Raw)
 	assert.Equal(t, "patched", gjson.Get(got.Get("requestPlugins").Raw, "0.changes.0.path").Str)
 	assert.Empty(t, received, "no report at submit")
+
+	failed := *task
+	failed.TaskID = "task_failed"
+	failed.Status = model.TaskStatusFailure
+	failed.FailReason = "maintenance https://private.invalid/diagnostics"
+	failed.Data = []byte(`{"error":{"message":"private response"}}`)
+	failed.PrivateData.ResultURL = "https://private.invalid/result"
+	ReportTask(&failed)
+	failure := gjson.Parse(receive(t, received).Body).Get("record.task")
+	assert.Equal(t, service.GenericUpstreamErrorMessage(), failure.Get("reason").Str)
+	assert.Empty(t, failure.Get("result.urls").Array())
+	assert.Empty(t, failure.Get("result.texts").Array())
+	assert.NotContains(t, failure.Raw, "private")
 
 	// A task no instance may report costs nothing.
 	task.PrivateData.RequestPlugins = nil

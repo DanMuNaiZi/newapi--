@@ -236,11 +236,12 @@ export async function getChannelUsageSummary(
 
 export async function getChannelErrors(
   id: number,
-  params: GetChannelErrorsParams = {}
+  params: GetChannelErrorsParams = {},
+  signal?: AbortSignal
 ): Promise<GetChannelErrorsResponse> {
   const res = await api.get(
     `/api/channel/${id}/errors`,
-    channelActionConfig({ params })
+    channelActionConfig({ params, signal, disableDuplicate: true })
   )
   return res.data
 }

@@ -1,7 +1,6 @@
 package service
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -10,35 +9,8 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/types"
 )
 
-var (
-	upstreamResponseBodyPattern     = regexp.MustCompile(`(?is)["']?\b(?:(?:request|response|raw)[_ -]?)?body\b["']?\s*[:=]\s*.*$`)
-	upstreamTrailingMetadataPattern = regexp.MustCompile(`(?s)\s+\((?:\{.*\}|\[.*\])\)\s*$`)
-	upstreamBearerPattern           = regexp.MustCompile(`(?i)\bbearer\s+[a-z0-9._~+/=-]+`)
-	upstreamCredentialPattern       = regexp.MustCompile(`(?i)((?:["']?)\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|session[_ -]?token|(?:proxy[_ -]?)?authorization|client[_ -]?secret|private[_ -]?key|password|secret|token)\b(?:["']?)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;\}\]]+)`)
-)
-
 func SanitizeUpstreamErrorMessage(message string, secrets ...string) string {
-	for _, secret := range secrets {
-		secret = strings.TrimSpace(secret)
-		if len(secret) < 4 {
-			continue
-		}
-		message = strings.ReplaceAll(message, secret, "***")
-	}
-	message = upstreamTrailingMetadataPattern.ReplaceAllString(message, " [metadata omitted]")
-	message = upstreamResponseBodyPattern.ReplaceAllString(message, "body: [omitted]")
-	message = upstreamBearerPattern.ReplaceAllString(message, "Bearer ***")
-	message = upstreamCredentialPattern.ReplaceAllString(message, `${1}***`)
-	return strings.TrimSpace(common.MaskSensitiveInfo(message))
-}
-
-// SanitizeTaskFailureReason projects a persisted failure for task APIs without
-// changing task state or applying the synchronous relay's display policy.
-func SanitizeTaskFailureReason(task *model.Task) string {
-	if task == nil {
-		return ""
-	}
-	return projectTaskFailureReason(task, task.FailReason)
+	return common.SanitizeUpstreamErrorMessage(message, secrets...)
 }
 
 func projectTaskFailureReason(task *model.Task, reason string) string {
@@ -46,10 +18,22 @@ func projectTaskFailureReason(task *model.Task, reason string) string {
 	// expose its arbitrary members as free-form error text.
 	reason = strings.TrimSpace(reason)
 	if strings.HasPrefix(reason, "{") || strings.HasPrefix(reason, "[") {
-		var payload common.RawMessage
-		if common.UnmarshalJsonStr(reason, &payload) == nil {
-			return "Upstream task failed"
+		type providerFailure struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
 		}
+		var payload struct {
+			providerFailure
+			Error providerFailure `json:"error"`
+		}
+		if common.UnmarshalJsonStr(reason, &payload) != nil {
+			return ""
+		}
+		failure := payload.Error
+		if failure.Message == "" && failure.Code == "" {
+			failure = payload.providerFailure
+		}
+		reason = strings.TrimSpace(strings.Join([]string{failure.Code, failure.Message}, " "))
 	}
 	requestedModel := task.Properties.OriginModelName
 	if requestedModel == "" {

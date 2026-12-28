@@ -98,7 +98,7 @@ func TestBuildClientRelayErrorHidesAllUpstreamHTTPErrorClassesByDefault(t *testi
 	}
 }
 
-func TestBuildClientRelayErrorOriginalUsesMappedStatusAndSanitizedMessage(t *testing.T) {
+func TestBuildClientRelayErrorLegacyOriginalUsesGenericInsteadOfMappedUpstream(t *testing.T) {
 	upstreamErr := newUnsupportedModelError()
 	service.ResetStatusCode(upstreamErr, `{"400":502}`)
 	policy := &channelErrorDisplayPolicy{
@@ -110,11 +110,11 @@ func TestBuildClientRelayErrorOriginalUsesMappedStatusAndSanitizedMessage(t *tes
 
 	clientErr := buildClientRelayError(types.RelayFormatOpenAI, newErrorDisplayTestRelayInfo(nil), upstreamErr, policy)
 
-	assert.Equal(t, http.StatusBadGateway, clientErr.StatusCode)
-	assert.Contains(t, clientErr.Error(), "gpt-5.6-sol")
+	assert.Equal(t, http.StatusServiceUnavailable, clientErr.StatusCode)
+	assert.Equal(t, clientErr.Error(), dto.DefaultUpstreamErrorDisplayMessage)
 	assert.NotContains(t, clientErr.Error(), "gpt-5.6-terra")
 	assert.NotContains(t, clientErr.Error(), "sk-channel-secret")
-	assert.Equal(t, types.ErrorCode("unsupported_model"), clientErr.GetErrorCode())
+	assert.Equal(t, types.ErrorCodeUpstreamServiceUnavailable, clientErr.GetErrorCode())
 	assert.Equal(t, http.StatusBadRequest, clientErr.GetOriginalStatusCode())
 	assert.Contains(t, upstreamErr.Error(), "sk-channel-secret")
 }
@@ -149,9 +149,9 @@ func TestBuildClientRelayErrorOriginalSanitizesStructuredDetailsWithoutMutatingU
 	for _, private := range []string{"gpt-5.6-terra", "sk-channel-secret", "type-secret", "param-secret", "code-secret", "raw-private-", "raw-envelope-metadata"} {
 		assert.NotContains(t, string(clientWire), private)
 	}
-	assert.Contains(t, string(clientWire), "gpt-5.6-sol")
-	assert.Contains(t, string(clientWire), `"count":7`)
-	assert.Equal(t, http.StatusBadRequest, clientErr.StatusCode)
+	assert.Contains(t, string(clientWire), dto.DefaultUpstreamErrorDisplayMessage)
+	assert.NotContains(t, string(clientWire), `"count":7`)
+	assert.Equal(t, http.StatusServiceUnavailable, clientErr.StatusCode)
 	after, err := common.Marshal(upstreamErr.ToOpenAIError())
 	require.NoError(t, err)
 	assert.JSONEq(t, string(before), string(after))
@@ -168,7 +168,7 @@ func TestBuildClientRelayErrorOriginalSanitizesClaudeFallbackCode(t *testing.T) 
 	for _, wire := range []any{clientErr.ToClaudeError(), clientErr.ToOpenAIError()} {
 		body, err := common.Marshal(wire)
 		require.NoError(t, err)
-		assert.Contains(t, string(body), "gpt-5.6-sol")
+		assert.Contains(t, string(body), dto.DefaultUpstreamErrorDisplayMessage)
 		assert.NotContains(t, string(body), "gpt-5.6-terra")
 		assert.NotContains(t, string(body), "type-private-secret")
 	}
@@ -176,7 +176,7 @@ func TestBuildClientRelayErrorOriginalSanitizesClaudeFallbackCode(t *testing.T) 
 	assert.Equal(t, originalType, upstreamErr.ToClaudeError().Type)
 }
 
-func TestBuildClientRelayErrorHonorsInheritedDetailsAndPerErrorCustomRule(t *testing.T) {
+func TestBuildClientRelayErrorIgnoresInheritedDetailsAndHonorsPerErrorCustomRule(t *testing.T) {
 	showDetails := &dto.UpstreamErrorDisplaySettings{
 		ShowDetails: true,
 		StatusCode:  http.StatusServiceUnavailable,
@@ -188,8 +188,8 @@ func TestBuildClientRelayErrorHonorsInheritedDetailsAndPerErrorCustomRule(t *tes
 		Default: dto.NormalizeUpstreamErrorDisplaySettings(showDetails),
 		Record:  &model.ChannelErrorRecord{DisplayMode: dto.ChannelErrorDisplayModeInherit},
 	})
-	assert.Equal(t, http.StatusBadRequest, inherited.StatusCode)
-	assert.Contains(t, inherited.Error(), "not supported")
+	assert.Equal(t, http.StatusServiceUnavailable, inherited.StatusCode)
+	assert.Equal(t, dto.DefaultUpstreamErrorDisplayMessage, inherited.Error())
 
 	custom := buildClientRelayError(types.RelayFormatOpenAI, newErrorDisplayTestRelayInfo(showDetails), upstreamErr, &channelErrorDisplayPolicy{
 		Default: dto.NormalizeUpstreamErrorDisplaySettings(showDetails),

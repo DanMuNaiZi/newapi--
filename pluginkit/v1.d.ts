@@ -119,7 +119,7 @@ export interface Sample {
   /** An answer text of at most 4 KB, for trying a reply hook. */
   reply?: string;
 }
-export interface TaskView {task_id: string; status: string; progress?: string; fail_reason?: string; created_at?: number; updated_at?: number; data?: unknown; properties?: Record<string, unknown>}
+export interface TaskView {task_id: string; status: string; progress?: string; /** Public message selected by the host for a failed task. */ fail_reason?: string; created_at?: number; updated_at?: number; /** On failure New API projects a public error object instead of the provider snapshot. */ data?: unknown; properties?: Record<string, unknown>}
 export interface DriverContext {requestBody: unknown; /** Client request headers, first value under the canonical name, without gateway credentials; Content-Type and Accept are always present. Older gateways pass only those two. */ requestHeaders: Readonly<Record<string, string>>; action: string; model: string; upstreamModel: string; baseUrl: string; apiKey?: string; authHeader: string; /** The data of the channel's plugin credential, which replaces apiKey and meta.auth. */ credential?: JSONValue; upstream: UpstreamContext; /** The channel config with its defaults on a type-61 channel; {} elsewhere. */ config: Readonly<Record<string, JSONValue>>; /** new-api only: the raw other field of a built-in channel type the plugin serves through meta.channelTypes, such as the Vertex AI region; absent on type 61 and on other hosts. */ channelOther?: string; files: readonly FileReference[]; publicTaskId: string; originTasks?: readonly {taskId: string; upstreamTaskId: string; action: string; status: string; data: unknown}[]}
 export interface TaskQueryContext {taskId: string; publicTaskId: string; action: string; model: string; upstreamModel: string; baseUrl: string; apiKey?: string; authHeader: string; auth?: unknown; credential?: JSONValue; upstream: UpstreamContext; config: Readonly<Record<string, JSONValue>>; channelOther?: string; data: unknown; state: unknown}
 export interface BatchQueryContext {baseUrl: string; apiKey?: string; authHeader: string; auth?: unknown; credential?: JSONValue; upstream: UpstreamContext; config: Readonly<Record<string, JSONValue>>; channelOther?: string; tasks: readonly TaskQueryContext[]}
@@ -141,6 +141,7 @@ export declare const protocols: {
   openai_image?: {decodeRequest(ctx: ProtocolDecodeContext): SubmitIntent; render(ctx: unknown, task: TaskView): {created?: number; data: readonly ImageResponseEntry[]} & Record<string, unknown>};
 };
 export declare function buildSubmitRequest(ctx: DriverContext): RequestDescriptor;
+/** The original driver event, even when the host replaces its client-facing error message. */
 export interface SubmitEvent {event: string; id: string; data: string}
 export type JSONPath = readonly (string | number)[];
 export type JSONChange =

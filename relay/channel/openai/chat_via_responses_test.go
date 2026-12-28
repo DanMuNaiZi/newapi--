@@ -10,6 +10,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/relayconvert"
 	"github.com/QuantumNous/new-api/relaykit/types"
@@ -321,6 +322,72 @@ func TestOaiChatToResponsesStreamHandlerRestoresCodexCustomToolCall(t *testing.T
 		`event: response.completed`,
 		`"type":"custom_tool_call"`,
 	)
+}
+
+func TestRelayStreamsProjectUpstreamFailures(t *testing.T) {
+	oldTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
+
+	const privateMessage = "pool maintenance https://private.example/pool"
+	const approvedMessage = "The image provider is undergoing maintenance"
+	const chatDelta = `data: {"id":"chat_123","model":"gpt-test","choices":[{"index":0,"delta":{"content":"partial output"}}]}`
+	const chatFailure = `data: {"error":{"code":"private_code","type":"private_error","message":"` + privateMessage + `"},"private_metadata":"hidden"}`
+	const responsesDelta = `data: {"type":"response.output_text.delta","item_id":"message_1","output_index":0,"content_index":0,"delta":"partial output"}`
+	const responsesFailure = `data: {"type":"response.failed","sequence_number":7,"response":{"id":"resp_123","status":"failed","error":{"message":"` + privateMessage + `","code":"private_code"},"usage":{"input_tokens":2,"output_tokens":1,"total_tokens":3,"private_metadata":"hidden","output_tokens_details":{"reasoning_tokens":1,"private_metadata":"hidden"}},"private_metadata":"hidden"}}`
+	testCases := []struct {
+		name    string
+		format  types.RelayFormat
+		handler func(*gin.Context, *relaycommon.RelayInfo, *http.Response) (*dto.Usage, *types.NewAPIError)
+		body    string
+	}{
+		{"native chat", types.RelayFormatOpenAI, OaiStreamHandler, chatDelta + "\n\n" + chatFailure},
+		{"native Responses", types.RelayFormatOpenAIResponses, OaiResponsesStreamHandler, responsesDelta + "\n\n" + responsesFailure},
+		{"chat to Responses", types.RelayFormatOpenAIResponses, OaiChatToResponsesStreamHandler, chatDelta + "\n\n" + chatFailure},
+		{"Responses to chat", types.RelayFormatOpenAI, OaiResponsesToChatStreamHandler, responsesDelta + "\n\n" + responsesFailure},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, approved := range []bool{false, true} {
+				c, recorder, resp, info := newResponsesChatTestContext(t, tc.body+"\n\n", true)
+				info.RelayFormat = tc.format
+				info.RelayMode = relayconstant.RelayModeChatCompletions
+				want := dto.DefaultUpstreamErrorDisplayMessage
+				var projected int
+				if approved {
+					want = approvedMessage
+					info.ProjectStreamFailure = func(raw *types.NewAPIError) *types.NewAPIError {
+						projected++
+						assert.Equal(t, privateMessage, raw.Error())
+						assert.Equal(t, types.ErrorCode("private_code"), raw.GetErrorCode())
+						public := raw.ClientCopy()
+						public.SetOpenAIClientError(approvedMessage, "upstream_error", types.ErrorCodeUpstreamServiceUnavailable, http.StatusBadGateway)
+						return public
+					}
+				}
+				usage, failure := tc.handler(c, info, resp)
+				require.Nil(t, failure)
+				require.NotNil(t, usage)
+				assert.True(t, info.StreamStatus.ResponseFailed())
+				// The approved error is resolved once even if the protocol needs
+				// both an error event and a response.failed event.
+				if approved {
+					assert.Equal(t, 1, projected)
+				}
+				wire := recorder.Body.String()
+				assert.Contains(t, wire, "partial output")
+				assert.Contains(t, wire, want)
+				assert.NotContains(t, wire, privateMessage)
+				assert.NotContains(t, wire, "private_code")
+				assert.NotContains(t, wire, "private_metadata")
+				if tc.name == "native Responses" {
+					assert.Contains(t, wire, `"sequence_number":7`)
+					assert.Contains(t, wire, `"id":"resp_123"`)
+					assert.Contains(t, wire, `"reasoning_tokens":1`)
+				}
+			}
+		})
+	}
 }
 
 func requireOrderedSubstrings(t *testing.T, s string, parts ...string) {

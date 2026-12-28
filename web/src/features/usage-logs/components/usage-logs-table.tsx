@@ -95,6 +95,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     isRootView: isRoot,
     viewAccess,
     canViewActualModel,
+    canViewUpstreamError,
   } = useLogsViewScope()
   const isMobile = useMediaQuery('(max-width: 640px)')
   const searchParams = route.useSearch()
@@ -161,19 +162,23 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     ],
   })
 
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, isError } = useQuery({
     queryKey: [
       'logs',
       logCategory,
       viewAccess,
       userId,
       canViewActualModel,
+      canViewUpstreamError,
       pagination.pageIndex + 1,
       pagination.pageSize,
       columnFilters,
       searchParams,
       t,
     ],
+    gcTime: canViewUpstreamError ? 0 : undefined,
+    staleTime: canViewUpstreamError ? 0 : undefined,
+    refetchOnWindowFocus: canViewUpstreamError,
     queryFn: async () => {
       const result = await fetchLogsByCategory({
         logCategory,
@@ -195,7 +200,8 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
         previousQuery?.queryKey[1] === logCategory &&
         previousQuery.queryKey[2] === viewAccess &&
         previousQuery.queryKey[3] === userId &&
-        previousQuery.queryKey[4] === canViewActualModel
+        previousQuery.queryKey[4] === canViewActualModel &&
+        previousQuery.queryKey[5] === canViewUpstreamError
       ) {
         return previousData
       }
@@ -209,7 +215,8 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     isAdmin,
     isRoot,
     showBillingSource,
-    canViewActualModel
+    canViewActualModel,
+    canViewUpstreamError && !isError
   )
   const isLoadingData = isLoading || (isFetching && !data)
 

@@ -324,6 +324,15 @@ func geminiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 	responseText := strings.Builder{}
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
+		if failure := helper.OpenAIStreamFailure(data, sr.UpstreamEventType()); failure != nil {
+			sr.Stop(failure)
+			if c.Writer.Written() && info.RelayFormat != types.RelayFormatOpenAIResponses {
+				_ = helper.WriteStreamFailure(c, info, failure)
+			} else {
+				streamErr = failure
+			}
+			return
+		}
 		var geminiResponse dto.GeminiChatResponse
 		if err := common.UnmarshalJsonStr(data, &geminiResponse); err != nil {
 			streamErr = fmt.Errorf("unmarshal Gemini stream response: %w", err)
@@ -391,6 +400,10 @@ func geminiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 	}
 
 	if streamErr != nil {
+		var upstream *types.NewAPIError
+		if errors.As(streamErr, &upstream) {
+			return usage, upstream
+		}
 		return usage, types.NewOpenAIError(streamErr, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
 	}
 	if info.StreamStatus != nil && !info.StreamStatus.IsNormalEnd() {
@@ -501,6 +514,9 @@ func GeminiChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *
 
 	if err != nil {
 		return usage, err
+	}
+	if info.StreamStatus.ResponseFailed() {
+		return usage, nil
 	}
 
 	response := helper.GenerateFinalUsageResponse(id, createAt, info.UpstreamModelName, *usage)

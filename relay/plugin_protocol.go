@@ -359,20 +359,27 @@ func isJSONNull(raw json.RawMessage) bool {
 // PluginResponsesMachine owns the Responses wire state for one durable task.
 // It contains no IO and is intentionally independent of plugin runtimes.
 type PluginResponsesMachine struct {
-	taskID           string
-	responseID       string
-	model            string
-	createdAt        int64
-	limits           PluginProtocolLimits
-	nextSequence     int
-	started          bool
-	terminal         bool
-	status           string
-	metadata         map[string]string
-	outputs          []dto.PluginResponsesOutput
-	totalOutputBytes int
-	usage            *dto.PluginResponsesUsage
-	background       bool
+	taskID            string
+	responseID        string
+	model             string
+	createdAt         int64
+	limits            PluginProtocolLimits
+	nextSequence      int
+	started           bool
+	terminal          bool
+	status            string
+	metadata          map[string]string
+	outputs           []dto.PluginResponsesOutput
+	totalOutputBytes  int
+	usage             *dto.PluginResponsesUsage
+	background        bool
+	publicTaskFailure string
+}
+
+// SetPublicTaskFailure selects the server's approved message for a
+// persisted terminal failure. Plugin event messages do not set this field.
+func (m *PluginResponsesMachine) SetPublicTaskFailure(message string) {
+	m.publicTaskFailure = message
 }
 
 func NewPluginResponsesMachine(taskID, model string, createdAt int64, limits PluginProtocolLimits) *PluginResponsesMachine {
@@ -449,7 +456,11 @@ func (m *PluginResponsesMachine) ApplyTick(result ProtocolEventResult, taskStatu
 	}
 	if strings.EqualFold(strings.TrimSpace(taskStatus), "FAILURE") {
 		m.metadata["task_status"] = pluginResponseStatusFailed
-		return []dto.PluginResponsesStreamEvent{m.fail("server_error", "The task failed.")}, nil
+		message := m.publicTaskFailure
+		if message == "" {
+			message = "The task failed."
+		}
+		return []dto.PluginResponsesStreamEvent{m.fail("server_error", message)}, nil
 	}
 
 	outputTexts := make(map[int]string)
@@ -590,9 +601,13 @@ func (m *PluginResponsesMachine) FinalResponse(payload any, taskStatus string) (
 		return nil, errors.New("final response requires a terminal task")
 	}
 	m.terminal = true
+	message := m.publicTaskFailure
+	if message == "" {
+		message = "The task failed."
+	}
 	response, err := pluginResponseMap(m.responseSnapshot(&dto.PluginResponsesError{
 		Code:    "server_error",
-		Message: "The task failed.",
+		Message: message,
 	}))
 	if err != nil {
 		return nil, err

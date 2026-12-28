@@ -2,6 +2,7 @@ package openai
 
 import (
 	"fmt"
+	"net/http"
 	"sync"
 
 	"github.com/QuantumNous/new-api/common"
@@ -172,7 +173,7 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 
 				// quota is what a response.done was charged.
 				quota := 0
-				if realtimeEvent.Type == dto.RealtimeEventTypeResponseDone {
+				if realtimeEvent.Type == dto.RealtimeEventTypeResponseDone && realtimeEvent.Response != nil {
 					realtimeUsage := realtimeEvent.Response.Usage
 					if realtimeUsage != nil {
 						usage.TotalTokens += realtimeUsage.TotalTokens
@@ -237,6 +238,15 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 					localUsage.OutputTokenDetails.AudioTokens += audioToken
 				}
 
+				// Account for the original response, then project errors before
+				// either the client writer or a reply/report plugin sees them.
+				if realtimeEvent.Error != nil || realtimeEvent.Type == "error" || realtimeEvent.Type == dto.RealtimeEventTypeResponseDone {
+					message, err = projectRealtimeFailure(c, info, realtimeEvent, message)
+					if err != nil {
+						errChan <- err
+						return
+					}
+				}
 				if plugins != nil {
 					var responseUsage *dto.RealtimeUsage
 					if realtimeEvent.Response != nil {
@@ -293,4 +303,46 @@ func preConsumeUsage(ctx *gin.Context, info *relaycommon.RelayInfo, usage *dto.R
 	totalUsage.OutputTokenDetails.AudioTokens += usage.OutputTokenDetails.AudioTokens
 	// clear usage
 	return service.PreWssConsumeQuota(ctx, info, usage)
+}
+
+// Realtime errors can belong to an individual control event or be nested in
+// response.done. A failed response still carries the ID and accounted usage.
+func projectRealtimeFailure(c *gin.Context, info *relaycommon.RelayInfo, event *dto.RealtimeEvent, message []byte) ([]byte, error) {
+	var frame struct {
+		Message  string `json:"message"`
+		Response struct {
+			ID      string             `json:"id"`
+			Status  string             `json:"status"`
+			Error   *types.OpenAIError `json:"error"`
+			Details struct {
+				Error *types.OpenAIError `json:"error"`
+			} `json:"status_details"`
+		} `json:"response"`
+	}
+	if err := common.Unmarshal(message, &frame); err != nil {
+		return nil, err
+	}
+	detail := event.Error
+	if detail == nil {
+		detail = frame.Response.Details.Error
+	}
+	if detail == nil {
+		detail = frame.Response.Error
+	}
+	if detail == nil {
+		if event.Type != "error" && frame.Response.Status != "failed" {
+			return message, nil
+		}
+		detail = &types.OpenAIError{Message: frame.Message, Type: "upstream_error"}
+	}
+	failure := types.WithOpenAIError(*detail, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+	channel := types.ChannelError{ChannelId: info.ChannelId, ChannelType: info.ChannelType, UsingKey: info.ApiKey}
+	policy := service.ProcessChannelError(c, channel, failure, info)
+	projected := policy.ClientError(types.RelayFormatOpenAIRealtime, failure).ToOpenAIError()
+	if event.Type == dto.RealtimeEventTypeResponseDone && event.Response != nil {
+		return common.Marshal(gin.H{"event_id": event.EventId, "type": event.Type, "response": gin.H{
+			"id": frame.Response.ID, "status": "failed", "status_details": gin.H{"type": "failed", "error": projected}, "usage": event.Response.Usage,
+		}})
+	}
+	return common.Marshal(dto.RealtimeEvent{Type: "error", EventId: event.EventId, Error: &projected})
 }

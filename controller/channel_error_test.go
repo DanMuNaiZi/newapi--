@@ -60,13 +60,14 @@ func TestUpdateChannelErrorDisplayPersistsValidatedDefaults(t *testing.T) {
 	}
 	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
 	assert.True(t, response.Success)
-	assert.True(t, response.Data.ShowDetails)
+	assert.False(t, response.Data.ShowDetails)
 	assert.Equal(t, http.StatusBadGateway, response.Data.StatusCode)
 
 	reloaded, err := model.GetChannelById(channel.Id, false)
 	require.NoError(t, err)
 	settings := reloaded.GetOtherSettings()
 	require.NotNil(t, settings.UpstreamErrorDisplay)
+	assert.False(t, settings.UpstreamErrorDisplay.ShowDetails)
 	assert.Equal(t, "sanitized upstream error", settings.UpstreamErrorDisplay.Message)
 }
 

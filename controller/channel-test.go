@@ -28,6 +28,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	hosttypes "github.com/QuantumNous/new-api/types"
 
@@ -925,10 +926,16 @@ func TestChannel(c *gin.Context) {
 		requestCtx = c.Request.Context()
 	}
 	result := testChannel(requestCtx, channel, testUserID, testModel, endpointType, isStream)
+	c.Header("Cache-Control", "no-store")
+	if (result.localErr != nil || result.newAPIError != nil) && !middleware.CanAccessPermission(c, authz.UsageLogUpstreamErrorView) {
+		settings := dto.NormalizeUpstreamErrorDisplaySettings(channel.GetOtherSettings().UpstreamErrorDisplay)
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": settings.Message, "time": 0.0})
+		return
+	}
 	if result.localErr != nil {
 		resp := gin.H{
 			"success": false,
-			"message": result.localErr.Error(),
+			"message": service.SanitizeUpstreamErrorMessage(result.localErr.Error(), channel.Key),
 			"time":    0.0,
 		}
 		if result.newAPIError != nil {
@@ -944,7 +951,7 @@ func TestChannel(c *gin.Context) {
 	if result.newAPIError != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"success":    false,
-			"message":    result.newAPIError.Error(),
+			"message":    service.SanitizeUpstreamErrorMessage(result.newAPIError.Error(), channel.Key),
 			"time":       consumedTime,
 			"error_code": result.newAPIError.GetErrorCode(),
 		})

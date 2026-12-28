@@ -23,6 +23,9 @@ export function useChannelManagementAccess() {
   const user = useManagedAdminUser()
   return {
     canWrite: hasPermission(user, 'channel', 'write'),
+    canReadErrorRecords:
+      hasPermission(user, 'channel', 'read') &&
+      hasPermission(user, 'usage_log', 'upstream_error_view'),
     canOperate: hasPermission(user, 'channel', 'operate'),
     canEditSensitive: hasPermission(user, 'channel', 'sensitive_write'),
   }

@@ -127,8 +127,14 @@ func TestGapsChainedRequests(t *testing.T) {
 
 		outcome := harness.post(t, "/v1/chat/completions", relayTestBody)
 
-		assert.GreaterOrEqual(t, outcome.status, http.StatusBadRequest, outcome.body)
-		assert.Contains(t, outcome.body, fmt.Sprintf("chained more than %d requests", providerplugin.MaxFollowUps))
+		diagnostic := fmt.Sprintf("chained more than %d requests", providerplugin.MaxFollowUps)
+		assert.Equal(t, http.StatusServiceUnavailable, outcome.status, outcome.body)
+		assert.Contains(t, outcome.body, dto.DefaultUpstreamErrorDisplayMessage)
+		assert.NotContains(t, outcome.body, diagnostic)
+		var recorded model.ChannelErrorRecord
+		require.NoError(t, model.DB.Take(&recorded).Error)
+		assert.Equal(t, http.StatusInternalServerError, recorded.FinalStatusCode)
+		assert.Contains(t, recorded.SampleMessage, diagnostic)
 		assert.Len(t, harness.upstream.captured(), 1+providerplugin.MaxFollowUps)
 		assert.Zero(t, outcome.quota)
 		assert.Zero(t, consumeLogCount(t))
@@ -426,16 +432,17 @@ func TestGapsKeyExchange(t *testing.T) {
 		// rejected tells the bearers the vendor answers with a 401.
 		rejected func(bearer string) bool
 		posts    int
-		status   int
 		// exchanges and sends are the requests to /token and /chat.
 		exchanges, sends int32
+		upstreamStatus   int
+		diagnostic       string
 		disabled         bool
 	}{
-		"a token serves many requests":        {posts: 2, status: http.StatusOK, exchanges: 1, sends: 2},
-		"a rejected token is exchanged again": {rejected: func(bearer string) bool { return bearer == "Bearer tok-1" }, posts: 1, status: http.StatusOK, exchanges: 2, sends: 2},
-		"a second rejection is an error":      {rejected: func(string) bool { return true }, posts: 1, status: http.StatusUnauthorized, exchanges: 2, sends: 2, disabled: true},
-		"a returned error is a channel error": {tokenStatus: http.StatusForbidden, posts: 1, status: http.StatusUnauthorized, exchanges: 1, disabled: true},
-		"a throw keeps the channel":           {tokenStatus: http.StatusBadGateway, posts: 1, status: http.StatusInternalServerError, exchanges: 1},
+		"a token serves many requests":        {posts: 2, exchanges: 1, sends: 2},
+		"a rejected token is exchanged again": {rejected: func(bearer string) bool { return bearer == "Bearer tok-1" }, posts: 1, exchanges: 2, sends: 2},
+		"a second rejection is an error":      {rejected: func(string) bool { return true }, posts: 1, exchanges: 2, sends: 2, upstreamStatus: http.StatusUnauthorized, diagnostic: "token expired", disabled: true},
+		"a returned error is a channel error": {tokenStatus: http.StatusForbidden, posts: 1, exchanges: 1, upstreamStatus: http.StatusUnauthorized, diagnostic: "key revoked", disabled: true},
+		"a throw keeps the channel":           {tokenStatus: http.StatusBadGateway, posts: 1, exchanges: 1, upstreamStatus: http.StatusInternalServerError, diagnostic: "plugin key exchange failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			harness := newRelayHarness(t)
@@ -469,7 +476,13 @@ func TestGapsKeyExchange(t *testing.T) {
 			var outcome relayOutcome
 			for range tc.posts {
 				outcome = harness.post(t, "/v1/chat/completions", relayTestBody)
-				assert.Equal(t, tc.status, outcome.status, outcome.body)
+				if tc.upstreamStatus == 0 {
+					assert.Equal(t, http.StatusOK, outcome.status, outcome.body)
+				} else {
+					assert.Equal(t, http.StatusServiceUnavailable, outcome.status, outcome.body)
+					assert.Contains(t, outcome.body, dto.DefaultUpstreamErrorDisplayMessage)
+					assert.NotContains(t, outcome.body, tc.diagnostic)
+				}
 			}
 
 			assert.Equal(t, tc.exchanges, exchanges.Load())
@@ -488,10 +501,15 @@ func TestGapsKeyExchange(t *testing.T) {
 				}
 			}
 			assert.NotContains(t, outcome.body, "exchange failed with", "a thrown message stays in the gateway")
-			if tc.status == http.StatusOK {
+			if tc.upstreamStatus == 0 {
 				assert.Positive(t, outcome.quota)
 			} else {
 				assert.Zero(t, outcome.quota)
+				var recorded model.ChannelErrorRecord
+				require.NoError(t, model.DB.Where("channel_id = ?", channel.Id).Take(&recorded).Error)
+				assert.Equal(t, tc.upstreamStatus, recorded.FinalStatusCode)
+				assert.Contains(t, recorded.SampleMessage, tc.diagnostic)
+				assert.NotContains(t, recorded.SampleMessage, "exchange failed with")
 			}
 			stored, err := model.GetChannelById(channel.Id, true)
 			require.NoError(t, err)
@@ -630,8 +648,13 @@ export function convertStreamEvent(ctx, input) {
 	t.Run("an exception is a plugin error", func(t *testing.T) {
 		outcome := newVendor(t, eventStreamFrame("exception", "throttlingException", `{"message":"slow down"}`))
 
-		assert.Equal(t, http.StatusTooManyRequests, outcome.status, outcome.body)
-		assert.Contains(t, outcome.body, "slow down")
+		assert.Equal(t, http.StatusServiceUnavailable, outcome.status, outcome.body)
+		assert.Contains(t, outcome.body, dto.DefaultUpstreamErrorDisplayMessage)
+		assert.NotContains(t, outcome.body, "slow down")
+		var recorded model.ChannelErrorRecord
+		require.NoError(t, model.DB.Take(&recorded).Error)
+		assert.Equal(t, http.StatusTooManyRequests, recorded.FinalStatusCode)
+		assert.Contains(t, recorded.SampleMessage, "slow down")
 		assert.Zero(t, outcome.quota)
 	})
 

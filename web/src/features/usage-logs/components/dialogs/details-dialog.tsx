@@ -530,6 +530,7 @@ interface DetailsDialogProps {
   isAdmin: boolean
   isRoot: boolean
   canSeeActualModel?: boolean
+  canSeeUpstreamError?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
 }
@@ -564,8 +565,13 @@ export function DetailsDialog(props: DetailsDialogProps) {
     !!props.log.ip && (showTiming || (props.isAdmin && isTopup))
   const requestModelName = other?.request_model_name ?? props.log.model_name
   const canSeeActualModel = props.isAdmin && props.canSeeActualModel
+  const canSeeUpstreamError = props.isAdmin && props.canSeeUpstreamError
   const adminInfo = other?.admin_info
   const diagnostics = canSeeActualModel ? adminInfo : undefined
+  const upstreamError = canSeeUpstreamError
+    ? adminInfo?.upstream_error
+    : undefined
+  const refundReason = canSeeUpstreamError ? other?.reason : undefined
   let actualModelName = ''
   if (canSeeActualModel) {
     if (props.log.actual_model_name) {
@@ -913,8 +919,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
           </DetailSection>
         )}
 
-        {/* Reject reason (admin only) */}
-        {props.isAdmin && adminInfo?.reject_reason && (
+        {canSeeUpstreamError && adminInfo?.reject_reason && (
           <DetailSection
             icon={<AlertTriangle className='size-3.5' aria-hidden='true' />}
             label={t('Reject Reason')}
@@ -953,15 +958,15 @@ export function DetailsDialog(props: DetailsDialogProps) {
         )}
 
         {/* Refund details (type=6) */}
-        {isRefund && other && (other.task_id || other.reason) && (
+        {isRefund && (other?.task_id || refundReason) && (
           <DetailSection label={t('Refund Details')}>
-            {other.task_id && (
+            {other?.task_id && (
               <DetailRow label={t('Task ID')} value={other.task_id} mono />
             )}
-            {other.reason && (
+            {refundReason && (
               <DetailRow
                 label={t('Reason')}
-                value={translateServerText(t, other.reason)}
+                value={translateServerText(t, refundReason)}
               />
             )}
           </DetailSection>
@@ -1224,6 +1229,14 @@ export function DetailsDialog(props: DetailsDialogProps) {
           </DetailSection>
         )}
 
+        {upstreamError && (
+          <DetailSection label={t('Upstream error diagnostics')}>
+            <div className='font-mono text-xs break-all whitespace-pre-wrap sm:wrap-break-word'>
+              {upstreamError}
+            </div>
+          </DetailSection>
+        )}
+
         {diagnostics?.upstream_system_fingerprint && (
           <DetailSection label={t('Upstream Diagnostics')}>
             <DetailRow
@@ -1337,13 +1350,14 @@ export function DetailsDialog(props: DetailsDialogProps) {
                 value={String(other.stream_status.error_count)}
               />
             )}
-            {other.stream_status.end_error && (
+            {canSeeUpstreamError && other.stream_status.end_error && (
               <DetailRow
                 label={t('End Error')}
                 value={other.stream_status.end_error}
               />
             )}
-            {Array.isArray(other.stream_status.errors) &&
+            {canSeeUpstreamError &&
+              Array.isArray(other.stream_status.errors) &&
               other.stream_status.errors.length > 0 && (
                 <pre className='bg-background/60 mt-1 max-h-32 overflow-y-auto rounded border p-2 font-mono text-[11px] leading-relaxed wrap-break-word whitespace-pre-wrap'>
                   {other.stream_status.errors.join('\n')}

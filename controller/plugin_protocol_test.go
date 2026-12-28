@@ -866,7 +866,7 @@ func TestServeTaskPluginProtocolNonStreamTaskFailureSkipsFinalHook(t *testing.T)
 	assert.Equal(t, "failed", response.Status)
 	require.NotNil(t, response.Error)
 	assert.Equal(t, "server_error", response.Error.Code)
-	assert.Equal(t, "The task failed.", response.Error.Message)
+	assert.Equal(t, service.GenericUpstreamErrorMessage(), response.Error.Message)
 	assert.Empty(t, response.Output)
 	assert.NotContains(t, recorder.Body.String(), "secret")
 	assert.NotContains(t, recorder.Body.String(), "credential")
@@ -910,7 +910,7 @@ func TestServeTaskPluginProtocolStreamTaskFailureSuppressesPluginAndDatabaseDeta
 
 	assert.Equal(t, []string{"response.created", "response.failed"}, pluginProtocolTestSSEEventTypes(recorder.Body.String()))
 	assert.Contains(t, recorder.Body.String(), `"code":"server_error"`)
-	assert.Contains(t, recorder.Body.String(), `"message":"The task failed."`)
+	assert.Contains(t, recorder.Body.String(), service.GenericUpstreamErrorMessage())
 	assert.Contains(t, recorder.Body.String(), `"task_status":"failed"`)
 	assert.NotContains(t, recorder.Body.String(), "secret")
 	assert.NotContains(t, recorder.Body.String(), "invalid")
@@ -1272,7 +1272,7 @@ func TestRetrieveTaskPluginResponseStreamOnlyPendingAndFailureStayHostEnvelopes(
 		require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
 		assert.Equal(t, "failed", response.Status)
 		require.NotNil(t, response.Error)
-		assert.Equal(t, "The task failed.", response.Error.Message)
+		assert.Equal(t, service.GenericUpstreamErrorMessage(), response.Error.Message)
 	})
 }
 
@@ -1335,7 +1335,7 @@ func TestRetrieveTaskPluginResponseFailureUsesFailedEnvelope(t *testing.T) {
 	assert.Equal(t, "failed", response.Status)
 	require.NotNil(t, response.Error)
 	assert.Equal(t, "server_error", response.Error.Code)
-	assert.Equal(t, "The task failed.", response.Error.Message)
+	assert.Equal(t, service.GenericUpstreamErrorMessage(), response.Error.Message)
 }
 
 func TestRetrieveTaskPluginResponseNotFound(t *testing.T) {
@@ -2038,7 +2038,7 @@ func TestServeTaskPluginImageProtocolWaitsForAsynchronousTask(t *testing.T) {
 		wantMessage string
 	}{
 		{"success", model.TaskStatusSuccess, http.StatusOK, "", ""},
-		{"failure", model.TaskStatusFailure, http.StatusBadRequest, "image_generation_failed", "DataInspectionFailed"},
+		{"failure", model.TaskStatusFailure, http.StatusBadRequest, "image_generation_failed", service.GenericUpstreamErrorMessage()},
 		{"timeout", "", http.StatusGatewayTimeout, "task_timeout", "still running"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2082,8 +2082,8 @@ func TestServeTaskPluginImageProtocolWaitsForAsynchronousTask(t *testing.T) {
 	}
 }
 
-// Submission failures use the OpenAI error envelope and surface a DashScope
-// {code, message} failure body as a readable vendor message.
+// Submission failures use the OpenAI envelope and keep provider codes and
+// messages out of public responses.
 func TestServeTaskPluginImageProtocolSubmissionErrorUsesOpenAIEnvelope(t *testing.T) {
 	pinned := imageProtocolTestEndpoint(t)
 	c, recorder := newImageProtocolTestContext("")
@@ -2092,13 +2092,14 @@ func TestServeTaskPluginImageProtocolSubmissionErrorUsesOpenAIEnvelope(t *testin
 		return nil, service.TaskErrorWrapper(errors.New(`{"code":"InvalidParameter","message":"n must be 1","request_id":"r"}`), "fail_to_fetch_task", http.StatusBadRequest)
 	}
 	serveTaskPluginImageProtocol(c, pinned, deps)
-	require.Equal(t, http.StatusBadRequest, recorder.Code)
+	require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
 	var response map[string]any
 	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
 	errorBody := response["error"].(map[string]any)
-	assert.Equal(t, "InvalidParameter", errorBody["code"])
-	assert.Equal(t, "invalid_request_error", errorBody["type"])
-	assert.Contains(t, errorBody["message"], "n must be 1")
+	assert.Equal(t, "upstream_service_unavailable", errorBody["code"])
+	assert.Equal(t, "new_api_error", errorBody["type"])
+	assert.Contains(t, errorBody["message"], service.GenericUpstreamErrorMessage())
+	assert.NotContains(t, recorder.Body.String(), "n must be 1")
 	assert.NotContains(t, errorBody["message"], "request_id")
 }
 

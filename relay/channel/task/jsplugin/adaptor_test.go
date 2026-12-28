@@ -1207,6 +1207,13 @@ func TestTaskAdaptorPreservesSoraVideoResponseFields(t *testing.T) {
 			} else {
 				assert.NotContains(t, fields, "completed_at")
 			}
+			if tc.status == model.TaskStatusFailure {
+				assert.NotContains(t, fields, "url")
+				assert.NotContains(t, fields, "metadata")
+				assert.NotContains(t, fields, "provider_payload")
+				assert.Equal(t, map[string]any{"code": "upstream_service_unavailable", "message": service.GenericUpstreamErrorMessage()}, fields["error"])
+				return
+			}
 			assert.Equal(t, "https://cdn.example/video.mp4", fields["url"])
 			assert.Equal(t, map[string]any{
 				"url": "https://cdn.example/video.mp4",
@@ -1249,7 +1256,7 @@ func TestTaskAdaptorRejectsNonObjectOpenAIVideoRendererOutput(t *testing.T) {
 	}
 }
 
-func TestTaskAdaptorPreservesOpenAIVideoFailureSlotsAndOwnsLifecycle(t *testing.T) {
+func TestTaskAdaptorUsesHostOpenAIVideoFailure(t *testing.T) {
 	source := strings.Replace(mockPlugin, `render: function(ctx, task) { return {id: task.task_id, status: "completed"}; }`, `render: function() { return {id:"provider", object:"provider", model:"provider-model", status:"completed", progress:100, created_at:99, completed_at:20, error:{code:"provider_error",message:"provider rejected request"}}; }`, 1)
 	plugin, err := pluginruntime.NewRegistry().Register(source, pluginruntime.Options{})
 	require.NoError(t, err)
@@ -1266,7 +1273,15 @@ func TestTaskAdaptorPreservesOpenAIVideoFailureSlotsAndOwnsLifecycle(t *testing.
 	rendered, err := adaptor.ConvertToOpenAIVideo(task)
 
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"id":"task_public","object":"video","model":"origin-model","status":"failed","progress":0,"created_at":10,"error":{"message":"provider rejected request","code":"provider_error"}}`, string(rendered))
+	var body dto.OpenAIVideo
+	require.NoError(t, common.Unmarshal(rendered, &body))
+	assert.Equal(t, "task_public", body.ID)
+	assert.Equal(t, "origin-model", body.Model)
+	assert.Equal(t, dto.VideoStatusFailed, body.Status)
+	require.NotNil(t, body.Error)
+	assert.Equal(t, "upstream_service_unavailable", body.Error.Code)
+	assert.Equal(t, service.GenericUpstreamErrorMessage(), body.Error.Message)
+	assert.NotContains(t, string(rendered), "provider")
 }
 
 func TestTaskAdaptorBoundsNativeUsageBeforeQuotaCalculation(t *testing.T) {
@@ -2320,17 +2335,18 @@ func TestTaskSubmitStreamRelaysToNativeClients(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name, body string
+		wantBody   string
 		breaks     bool
 		// wantFacts nil: the reserved charge stands.
 		wantFacts map[string]any
 		wantTask  string
 	}{
-		{"completed", ": ping\n\nid: 1\n" + first + "data: {\"part\":\"b\",\"units\":2,\"complete\":true}\n\n", false, map[string]any{"units": float64(2)}, "vendor-document"},
-		{"closed by the upstream", first, false, map[string]any{"units": float64(1)}, "vendor-document"},
-		{"broken off", first, true, nil, "vendor-document"},
-		{"hook failure on the first event", "data: {\"error\":true}\n\n", false, nil, "vendor-document"},
-		{"hook failure after an event", first + "event: error\ndata: {\"error\":true}\n\n", false, nil, "vendor-document"},
-		{"unreadable result", "data: {\"part\":\"unreadable\",\"units\":1,\"complete\":true}\n\n", false, nil, "public-document"},
+		{"completed", ": ping\n\nid: 1\n" + first + "data: {\"part\":\"b\",\"units\":2,\"complete\":true}\n\n", "", false, map[string]any{"units": float64(2)}, "vendor-document"},
+		{"closed by the upstream", first, "", false, map[string]any{"units": float64(1)}, "vendor-document"},
+		{"broken off", first, "", true, nil, "vendor-document"},
+		{"provider failure on the first event", "data: {\"error\":{\"message\":\"provider maintenance https://private.invalid\"}}\n\n", "event: error\ndata: {\"error\":{\"code\":\"upstream_service_unavailable\",\"message\":\"" + service.GenericUpstreamErrorMessage() + "\"}}\n\n", false, nil, "vendor-document"},
+		{"provider failure after an event", first + "event: error\ndata: {\"error\":true}\n\n", first + "event: error\ndata: {\"error\":{\"code\":\"upstream_service_unavailable\",\"message\":\"" + service.GenericUpstreamErrorMessage() + "\"}}\n\n", false, nil, "vendor-document"},
+		{"unreadable result", "data: {\"part\":\"unreadable\",\"units\":1,\"complete\":true}\n\n", "", false, nil, "public-document"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var body io.Reader = strings.NewReader(tc.body)
@@ -2340,7 +2356,11 @@ func TestTaskSubmitStreamRelaysToNativeClients(t *testing.T) {
 			adaptor, info, recorder, parsed, taskErr := nativeSubmit(t, body)
 			require.Nil(t, taskErr)
 			assert.Equal(t, "text/event-stream", recorder.Header().Get("Content-Type"))
-			assert.Equal(t, tc.body, recorder.Body.String(), "the client receives the events as the vendor framed them")
+			wantBody := tc.wantBody
+			if wantBody == "" {
+				wantBody = tc.body
+			}
+			assert.Equal(t, wantBody, recorder.Body.String())
 			require.NotNil(t, parsed.Immediate)
 			assert.Equal(t, "SUCCESS", parsed.Immediate.Status)
 			assert.Equal(t, tc.wantTask, parsed.UpstreamTaskID)

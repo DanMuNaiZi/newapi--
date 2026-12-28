@@ -31,7 +31,7 @@ func OaiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 	if err != nil {
 		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
 	}
-	if oaiError := responsesResponse.GetOpenAIError(); oaiError != nil && oaiError.Type != "" {
+	if oaiError := responsesResponse.GetOpenAIError(); oaiError != nil {
 		return nil, types.WithOpenAIError(*oaiError, resp.StatusCode)
 	}
 
@@ -78,9 +78,15 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
 
-		// 检查当前数据是否包含 completed 状态和 usage 信息
 		var streamResponse dto.ResponsesStreamResponse
 		if err := common.UnmarshalJsonStr(data, &streamResponse); err != nil {
+			if failure := helper.OpenAIStreamFailure(data, sr.UpstreamEventType()); failure != nil {
+				sr.Error(failure)
+				if writeErr := helper.WriteStreamFailure(c, info, failure); writeErr != nil {
+					sr.Stop(writeErr)
+				}
+				return
+			}
 			logger.LogError(c, common.LogText("failed to unmarshal stream response: %s", err.Error()))
 			sr.Error(err)
 			return
@@ -89,12 +95,18 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			data = string(rewriteSGLangResponsesCreatedAt(info, []byte(data), "response.created_at", streamResponse.Response.CreatedAt))
 		}
 		accumulator.Observe(&streamResponse, common.StringToByteSlice(data))
-		if failure := service.ResponsesStreamFailure(&streamResponse); failure != nil && info.ProjectStreamFailure != nil {
-			status := http.StatusBadGateway
-			if streamResponse.Type == "error" {
-				status = http.StatusBadRequest
+		failure := responsesStreamFailure(&streamResponse, data, sr.UpstreamEventType())
+		if failure != nil {
+			clientErr := helper.PublicStreamFailure(info, failure)
+			info.StreamStatus.MarkFailed(string(failure.GetErrorCode()), failure.ToOpenAIError().Type, failure.StatusCode)
+			switch streamResponse.Type {
+			case "error", "response.failed", "response.error", "response.incomplete", "response.completed", "response.done":
+			default:
+				if err := helper.WriteResponsesStreamError(c, clientErr); err != nil {
+					sr.Stop(err)
+				}
+				return
 			}
-			clientErr := info.ProjectStreamFailure(types.WithOpenAIError(*failure, status, types.ErrOptionWithSkipRetry()))
 			var returnedModel string
 			if streamResponse.Response != nil {
 				returnedModel = streamResponse.Response.Model
@@ -119,6 +131,26 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	common.SetContextKey(c, constant.ContextKeyResponseStreamStatus, info.StreamStatus)
 	info.StreamStatus.RequireTerminal()
 	return accumulator.Finish(), nil
+}
+
+func responsesStreamFailure(event *dto.ResponsesStreamResponse, data string, eventType ...string) *types.NewAPIError {
+	if event.Response != nil {
+		if upstream := event.Response.GetOpenAIError(); upstream != nil {
+			return types.WithOpenAIError(*upstream, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+		}
+	}
+	if failure := helper.OpenAIStreamFailure(data, eventType...); failure != nil && (event.Type != "error" || ojson.Get(data, "error").Exists() || event.Message == "") {
+		return failure
+	}
+	upstream := service.ResponsesStreamFailure(event)
+	if upstream == nil {
+		return nil
+	}
+	status := http.StatusBadGateway
+	if event.Type == "error" {
+		status = http.StatusBadRequest
+	}
+	return types.WithOpenAIError(*upstream, status, types.ErrOptionWithSkipRetry())
 }
 
 func rewriteSGLangResponsesCreatedAt(info *relaycommon.RelayInfo, payload []byte, path string, createdAt dto.IntValue) []byte {

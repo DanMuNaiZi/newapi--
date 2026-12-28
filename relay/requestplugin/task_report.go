@@ -11,6 +11,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/request_plugin_setting"
 
 	"github.com/gin-gonic/gin"
@@ -145,7 +146,7 @@ func ReportTask(task *model.Task) {
 		return
 	}
 	data := task.Data
-	if len(data) > maxTaskDataBytes {
+	if task.Status == model.TaskStatusFailure || len(data) > maxTaskDataBytes {
 		data = nil
 	}
 	size := int64(len(stored.Request) + len(data))
@@ -189,9 +190,8 @@ func ReportTask(task *model.Task) {
 		},
 	}
 	if task.Status == model.TaskStatusFailure {
-		job.record.Task.Reason = task.FailReason
-	}
-	if url := task.PrivateData.ResultURL; isHTTPURL(url) {
+		job.record.Task.Reason = service.PublicTaskFailureMessage(task)
+	} else if url := task.PrivateData.ResultURL; isHTTPURL(url) {
 		job.taskURL = url
 	}
 	reports.push(job)

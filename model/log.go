@@ -10,6 +10,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/types"
 
 	"github.com/gin-gonic/gin"
@@ -117,7 +118,7 @@ func assignDisplayLogIds(logs []*Log, startIdx int) {
 }
 
 func formatUserLogs(logs []*Log, startIdx int) {
-	HideActualModelNames(logs)
+	LogDetailPermissions{}.Apply(logs)
 	for i := range logs {
 		logs[i].ChannelName = ""
 		logs[i].ResourceQuota = nil
@@ -160,20 +161,68 @@ func populateActualModelNames(logs []*Log) {
 // HideActualModelNames keeps the operational log response while removing the
 // upstream model identity for viewers without the dedicated permission.
 func HideActualModelNames(logs []*Log) {
-	populateActualModelNames(logs)
+	LogDetailPermissions{UpstreamError: true}.Apply(logs)
+}
+
+// LogDetailPermissions is independent of the base log role. Self and token
+// endpoints always use the zero value, even when the log owner is root.
+type LogDetailPermissions struct {
+	ActualModel   bool
+	UpstreamError bool
+}
+
+func (access LogDetailPermissions) Apply(logs []*Log) {
+	if !access.ActualModel {
+		populateActualModelNames(logs)
+	}
 	for _, log := range logs {
 		if log == nil {
 			continue
 		}
-		actual := log.ActualModelName
-		log.ActualModelName = ""
-		if actual != "" {
-			log.Content = strings.ReplaceAll(log.Content, actual, log.ModelName)
+		actual := ""
+		if !access.ActualModel {
+			actual = log.ActualModelName
+			log.ActualModelName = ""
+			if actual != "" {
+				log.Content = strings.ReplaceAll(log.Content, actual, log.ModelName)
+			}
 		}
-		if log.Other == "" {
+		// Legacy error rows wrote raw provider text into content. Only the
+		// relay's new, explicitly marked public messages can be shown as-is.
+		if log.Type == LogTypeError {
+			var marker struct {
+				Public bool `json:"public_error"`
+			}
+			if common.UnmarshalJsonStr(log.Other, &marker) != nil || !marker.Public {
+				if access.UpstreamError && log.Content != "" {
+					var fields, admin map[string]common.RawMessage
+					if common.UnmarshalJsonStr(log.Other, &fields) != nil || fields == nil {
+						fields = make(map[string]common.RawMessage)
+					}
+					if common.Unmarshal(fields[logOtherAdminInfoKey], &admin) != nil || admin == nil {
+						admin = make(map[string]common.RawMessage)
+					}
+					var diagnostic string
+					if common.Unmarshal(admin["upstream_error"], &diagnostic) != nil || diagnostic == "" {
+						diagnostic = log.Content
+					}
+					admin["upstream_error"], _ = common.Marshal(common.SanitizeUpstreamErrorMessage(diagnostic))
+					fields[logOtherAdminInfoKey], _ = common.Marshal(admin)
+					data, _ := common.Marshal(fields)
+					log.Other = string(data)
+				}
+				log.Content = dto.DefaultUpstreamErrorDisplayMessage
+			}
+		}
+		if log.Other == "" || (access.ActualModel && access.UpstreamError) {
 			continue
 		}
-		projected, changed, err := projectLogModelFields(common.RawMessage(log.Other), actual, log.ModelName)
+		raw := common.RawMessage(log.Other)
+		if common.GetJsonType(raw) != "object" {
+			log.Other = "{}"
+			continue
+		}
+		projected, changed, err := access.projectFields(raw, actual, log.ModelName, log.Type)
 		if err != nil {
 			log.Other = "{}"
 		} else if changed {
@@ -184,7 +233,7 @@ func HideActualModelNames(logs []*Log) {
 
 // Project nested plugin reports and localized content before their role scopes
 // are removed. Retaining raw numeric leaves preserves exact ledger identifiers.
-func projectLogModelFields(raw common.RawMessage, actual, requested string) (common.RawMessage, bool, error) {
+func (access LogDetailPermissions) projectFields(raw common.RawMessage, actual, requested string, logType int) (common.RawMessage, bool, error) {
 	switch common.GetJsonType(raw) {
 	case "object":
 		var fields map[string]common.RawMessage
@@ -193,12 +242,23 @@ func projectLogModelFields(raw common.RawMessage, actual, requested string) (com
 		}
 		changed := false
 		for key, value := range fields {
-			if slices.Contains(actualModelLogKeys, key) {
+			hide := !access.ActualModel && slices.Contains(actualModelLogKeys, key)
+			if !access.UpstreamError {
+				switch key {
+				case "upstream_error", "error_code", "error_type", "upstream_status_code", "error_message", "fail_reason", "end_error", "errors", "reject_reason":
+					hide = true
+				case "reason", "error":
+					hide = logType == LogTypeRefund || logType == LogTypeError
+				case logOtherContentPartsKey:
+					hide = logType == LogTypeError
+				}
+			}
+			if hide {
 				delete(fields, key)
 				changed = true
 				continue
 			}
-			value, edited, err := projectLogModelFields(value, actual, requested)
+			value, edited, err := access.projectFields(value, actual, requested, logType)
 			if err != nil {
 				return nil, false, err
 			}
@@ -217,7 +277,7 @@ func projectLogModelFields(raw common.RawMessage, actual, requested string) (com
 		}
 		changed := false
 		for i, item := range items {
-			value, edited, err := projectLogModelFields(item, actual, requested)
+			value, edited, err := access.projectFields(item, actual, requested, logType)
 			if err != nil {
 				return nil, false, err
 			}

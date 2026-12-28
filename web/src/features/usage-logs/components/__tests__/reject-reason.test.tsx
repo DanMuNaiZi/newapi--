@@ -26,12 +26,12 @@ import { DetailsDialog } from '../dialogs/details-dialog'
 
 const queryClients: QueryClient[] = []
 
-function makeLog(other: LogOtherData): UsageLog {
+function makeLog(other: LogOtherData, type: number): UsageLog {
   return {
     id: 1,
     user_id: 1,
     created_at: 1,
-    type: 5,
+    type,
     content: 'request rejected',
     username: 'user',
     token_name: 'token',
@@ -53,7 +53,12 @@ function makeLog(other: LogOtherData): UsageLog {
   }
 }
 
-function renderDetails(isAdmin: boolean): void {
+function renderDetails(
+  other: LogOtherData,
+  isAdmin: boolean,
+  canSeeUpstreamError: boolean,
+  type = 2
+): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -64,13 +69,10 @@ function renderDetails(isAdmin: boolean): void {
   render(
     <QueryClientProvider client={queryClient}>
       <DetailsDialog
-        log={makeLog({
-          admin_info: {
-            reject_reason: 'blocked by channel policy',
-          },
-        })}
+        log={makeLog(other, type)}
         isAdmin={isAdmin}
         isRoot={false}
+        canSeeUpstreamError={canSeeUpstreamError}
         open
         onOpenChange={() => undefined}
       />
@@ -86,17 +88,61 @@ afterEach(() => {
 })
 
 describe('usage log reject reason', () => {
-  test('shows the nested admin reject reason to admins', () => {
-    renderDetails(true)
+  test.each([
+    { isAdmin: true, grant: true, visible: true },
+    { isAdmin: true, grant: false, visible: false },
+    { isAdmin: false, grant: true, visible: false },
+  ])(
+    'shows an upstream rejection only with admin view and its grant ($isAdmin / $grant)',
+    ({ isAdmin, grant, visible }) => {
+      const reason = 'gemini_block_reason=private upstream diagnostic'
+      renderDetails({ admin_info: { reject_reason: reason } }, isAdmin, grant)
 
-    expect(screen.getByText('Reject Reason')).toBeInTheDocument()
-    expect(screen.getByText('blocked by channel policy')).toBeInTheDocument()
-  })
-
-  test('hides the nested admin reject reason from non-admin users', () => {
-    renderDetails(false)
-
-    expect(screen.queryByText('Reject Reason')).toBeNull()
-    expect(screen.queryByText('blocked by channel policy')).toBeNull()
-  })
+      if (visible) expect(screen.getByText(reason)).toBeVisible()
+      else expect(screen.queryByText(reason)).not.toBeInTheDocument()
+    }
+  )
 })
+
+test.each([true, false])(
+  'legacy stream logs keep the termination summary and only show the diagnostic with grant=%s',
+  (grant) => {
+    const endError = 'private stream termination'
+    const softError = 'private stream event'
+    renderDetails(
+      {
+        stream_status: {
+          status: 'error',
+          end_reason: 'scanner_error',
+          end_error: endError,
+          errors: [softError],
+          error_count: 1,
+        },
+      },
+      true,
+      grant
+    )
+
+    expect(screen.getByText('scanner_error')).toBeVisible()
+    expect(screen.getByText('Soft Errors')).toBeVisible()
+    if (grant) {
+      expect(screen.getByText(endError)).toBeVisible()
+      expect(screen.getByText(softError)).toBeVisible()
+    } else {
+      expect(screen.queryByText(endError)).not.toBeInTheDocument()
+      expect(screen.queryByText(softError)).not.toBeInTheDocument()
+    }
+  }
+)
+
+test.each([true, false])(
+  'legacy refund logs keep the task ID and only show the upstream failure with grant=%s',
+  (grant) => {
+    const reason = 'private reason for canceled upstream job'
+    renderDetails({ task_id: 'job-123', reason }, true, grant, 6)
+
+    expect(screen.getByText('job-123')).toBeVisible()
+    if (grant) expect(screen.getByText(reason)).toBeVisible()
+    else expect(screen.queryByText(reason)).not.toBeInTheDocument()
+  }
+)

@@ -102,11 +102,7 @@ const CONFIGURATION_BLOCKS = {
   },
   upstreamErrorDisplay: {
     section: 'other',
-    fields: [
-      'upstream_error_show_details',
-      'upstream_error_status_code',
-      'upstream_error_message',
-    ],
+    fields: ['upstream_error_status_code', 'upstream_error_message'],
   },
   upstreamModelDetection: {
     section: 'other',
@@ -213,7 +209,6 @@ export function getChannelConfigurationState(
       values.disable_task_polling_sleep
     ),
     upstreamErrorDisplay: Boolean(
-      values.upstream_error_show_details ||
       values.upstream_error_status_code !==
         DEFAULT_UPSTREAM_ERROR_STATUS_CODE ||
       values.upstream_error_message !== DEFAULT_UPSTREAM_ERROR_MESSAGE

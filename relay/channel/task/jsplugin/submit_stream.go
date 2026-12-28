@@ -13,8 +13,12 @@ import (
 	"github.com/QuantumNous/new-api/logger"
 	pluginruntime "github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/pluginkit"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
+	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
 
 // submitEventStream is how one SSE submission is read: client, when set, is
@@ -22,13 +26,14 @@ import (
 // arrives, and frameLimit bounds each event.
 type submitEventStream struct {
 	client     *gin.Context
+	info       *relaycommon.RelayInfo
 	frameLimit int64
 }
 
 // readSubmitEvents owns only SSE framing and bounded JSON state. The plugin
 // interprets data, accumulates provider output and decides when it is
-// complete. On a native route each event also reaches the client as the
-// vendor sent it, before the plugin reads it. Once one has, the client holds
+// complete. On a native route the client receives the event with upstream
+// diagnostics projected to the channel's public message. Once one has, the client holds
 // vendor output and the submission settles instead of failing. The upstream
 // finished the stream when the plugin reports completion or the upstream
 // closes it, and the last result settles as usual. A stream that stops any
@@ -103,8 +108,9 @@ func (a *TaskAdaptor) readSubmitEvents(parent context.Context, resp *http.Respon
 			continue
 		}
 		frameBytes = 0
+		eventData := strings.Join(data, "\n")
 		if stream.client != nil {
-			relaySubmitEvent(stream.client, frame.String())
+			relaySubmitEvent(stream.client, stream.info, frame.String(), eventName, eventData)
 			frame.Reset()
 			relayed = true
 		}
@@ -115,7 +121,7 @@ func (a *TaskAdaptor) readSubmitEvents(parent context.Context, resp *http.Respon
 		if eventName == "" {
 			eventName = "message"
 		}
-		event := pluginkit.SubmitEvent{Event: eventName, ID: lastID, Data: strings.Join(data, "\n")}
+		event := pluginkit.SubmitEvent{Event: eventName, ID: lastID, Data: eventData}
 		result, err := a.plugin.CallSubmitEvent(ctx, hook, driverContext, event, state)
 		if err != nil {
 			readErr = err
@@ -182,10 +188,56 @@ func (a *TaskAdaptor) readSubmitEvents(parent context.Context, resp *http.Respon
 	}
 }
 
-// relaySubmitEvent writes one upstream SSE event, as the vendor framed it, to
-// the client of a native route. The first event commits a 200 event-stream
-// response; a client that has left only misses the rest.
-func relaySubmitEvent(c *gin.Context, frame string) {
+// relaySubmitEvent keeps the vendor framing for output events. Failed frames
+// retain only the public error and known fields needed by native clients.
+func relaySubmitEvent(c *gin.Context, info *relaycommon.RelayInfo, frame, eventName, data string) {
+	name := strings.ToLower(strings.TrimSpace(eventName))
+	kind := strings.ToLower(gjson.Get(data, "type").String())
+	upstreamCode := gjson.Get(data, "code")
+	upstreamError := gjson.Get(data, "error")
+	status := strings.ToLower(gjson.Get(data, "status").String())
+	trimmed := strings.TrimSpace(data)
+	malformed := trimmed != "" && trimmed != "[DONE]" && !gjson.Valid(data)
+	isFailureKind := func(value string) bool {
+		return value == "error" || value == "failed" || value == "failure" ||
+			strings.HasSuffix(value, ".error") || strings.HasSuffix(value, "_error") ||
+			strings.HasSuffix(value, ".failed") || strings.HasSuffix(value, "_failed")
+	}
+	hasErrorCode := upstreamCode.Exists() && upstreamCode.Type != gjson.Null && upstreamCode.String() != "" &&
+		upstreamCode.String() != "0" && !strings.EqualFold(upstreamCode.String(), "success")
+	if isFailureKind(name) || isFailureKind(kind) || isFailureKind(status) || hasErrorCode ||
+		(upstreamError.Exists() && upstreamError.Type != gjson.False && upstreamError.Type != gjson.Null && upstreamError.String() != "") ||
+		malformed {
+		code := string(types.ErrorCodeUpstreamServiceUnavailable)
+		var reason string
+		if !malformed && upstreamError.Type == gjson.String {
+			reason = strings.TrimSpace(upstreamError.Str)
+		}
+		if !malformed && reason == "" {
+			reason = strings.TrimSpace(gjson.Get(data, "error.code").String() + " " + gjson.Get(data, "error.message").String())
+		}
+		if !malformed && reason == "" {
+			reason = strings.TrimSpace(upstreamCode.String() + " " + gjson.Get(data, "message").String())
+		}
+		message := service.ProjectTaskStreamFailure(c, info, reason)
+		public := map[string]any{"error": map[string]string{"code": code, "message": message}}
+		// DashScope native clients read code and message at the top level.
+		if hasErrorCode || gjson.Get(data, "message").Exists() {
+			public["code"], public["message"] = code, message
+		}
+		// Seedream clients need the image slot to identify a partial failure.
+		if name == "image_generation.partial_failed" || kind == "image_generation.partial_failed" {
+			public["type"] = "image_generation.partial_failed"
+			if index := gjson.Get(data, "image_index"); index.Type == gjson.Number {
+				public["image_index"] = index.Int()
+			}
+			name = "image_generation.partial_failed"
+		} else {
+			name = "error"
+		}
+		body, _ := common.Marshal(public)
+		frame = "event: " + name + "\ndata: " + string(body) + "\n\n"
+	}
 	helper.SetEventStreamHeaders(c)
 	_, _ = c.Writer.WriteString(frame)
 	c.Writer.Flush()

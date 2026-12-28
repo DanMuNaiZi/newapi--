@@ -213,6 +213,8 @@ export interface LogOtherData {
     // Both diagnostics require usage_log.actual_model_view in the global view.
     response_model?: ResponseModelObservation
     upstream_system_fingerprint?: string
+    // Requires usage_log.upstream_error_view in the global view.
+    upstream_error?: string
     // Top-up audit fields (type=1, admin only)
     payment_method?: string
     callback_payment_method?: string

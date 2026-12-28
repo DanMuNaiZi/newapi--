@@ -107,7 +107,7 @@ export function useChannelMutateForm(props: UseChannelMutateFormParams) {
           const displayResponse = await updateChannelErrorDisplay(
             props.currentRow.id,
             {
-              show_details: data.upstream_error_show_details === true,
+              show_details: false,
               status_code: data.upstream_error_status_code,
               message: data.upstream_error_message.trim(),
             }

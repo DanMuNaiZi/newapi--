@@ -19,6 +19,8 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
+	relaydto "github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
@@ -35,9 +37,15 @@ func RelayMidjourneyImage(c *gin.Context) {
 		})
 		return
 	}
+	if failed := service.MidjourneyFailureDisplayTask(midjourneyTask); failed != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": service.PublicTaskFailureMessage(failed)})
+		return
+	}
 	var httpClient *http.Client
 	var proxy string
+	display := relaydto.NormalizeUpstreamErrorDisplaySettings(nil)
 	if channel, err := model.CacheGetChannel(midjourneyTask.ChannelId); err == nil {
+		display = relaydto.NormalizeUpstreamErrorDisplaySettings(channel.GetOtherSettings().UpstreamErrorDisplay)
 		channelSetting := channel.GetSetting()
 		proxy = channelSetting.Proxy
 		if proxy != "" {
@@ -62,28 +70,22 @@ func RelayMidjourneyImage(c *gin.Context) {
 		validateErr = common.ValidateURLWithFetchSetting(midjourneyTask.ImageUrl, fetchSetting.EnableSSRFProtection, fetchSetting.AllowPrivateIp, fetchSetting.DomainFilterMode, fetchSetting.IpFilterMode, fetchSetting.DomainList, fetchSetting.IpList, fetchSetting.AllowedPorts, fetchSetting.ApplyIPFilterForDomain)
 	}
 	if validateErr != nil {
-		c.JSON(http.StatusForbidden, gin.H{
-			"error": fmt.Sprintf("request blocked: %v", validateErr),
-		})
+		c.JSON(http.StatusForbidden, gin.H{"error": display.Message})
 		return
 	}
 	resp, err := httpClient.Get(midjourneyTask.ImageUrl)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "http_get_image_failed",
-		})
+		c.JSON(display.StatusCode, gin.H{"error": display.Message})
 		return
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		responseBody, _ := io.ReadAll(resp.Body)
-		c.JSON(resp.StatusCode, gin.H{
-			"error": string(responseBody),
-		})
+	contentType := resp.Header.Get("Content-Type")
+	mediaType, _, _ := strings.Cut(strings.ToLower(contentType), ";")
+	if resp.StatusCode != http.StatusOK || (mediaType != "" && !strings.HasPrefix(mediaType, "image/") && mediaType != "application/octet-stream") {
+		c.JSON(display.StatusCode, gin.H{"error": display.Message})
 		return
 	}
 	// 从Content-Type头获取MIME类型
-	contentType := resp.Header.Get("Content-Type")
 	if contentType == "" {
 		// 如果无法确定内容类型，则默认为jpeg
 		contentType = "image/jpeg"
@@ -128,6 +130,7 @@ func RelayMidjourneyNotify(c *gin.Context) *dto.MidjourneyResponse {
 	midjourneyTask.VideoUrl = midjRequest.VideoUrl
 	videoUrlsStr, _ := common.Marshal(midjRequest.VideoUrls)
 	midjourneyTask.VideoUrls = string(videoUrlsStr)
+	previousStatus := midjourneyTask.Status
 	midjourneyTask.Status = midjRequest.Status
 	midjourneyTask.FailReason = midjRequest.FailReason
 	err = midjourneyTask.Update()
@@ -137,11 +140,21 @@ func RelayMidjourneyNotify(c *gin.Context) *dto.MidjourneyResponse {
 			Description: "update_midjourney_task_failed",
 		}
 	}
+	if previousStatus != "FAILURE" {
+		service.RecordTaskUpstreamFailure(c, service.MidjourneyFailureDisplayTask(midjourneyTask))
+	}
 
 	return nil
 }
 
-func coverMidjourneyTaskDto(c *gin.Context, originTask *model.Midjourney) (midjourneyTask dto.MidjourneyDto) {
+func coverMidjourneyTaskDto(originTask *model.Midjourney, failureMessage string) (midjourneyTask dto.MidjourneyDto) {
+	if failureMessage != "" {
+		return dto.MidjourneyDto{
+			MjId: originTask.MjId, Action: originTask.Action, Prompt: originTask.Prompt,
+			SubmitTime: originTask.SubmitTime, StartTime: originTask.StartTime, FinishTime: originTask.FinishTime,
+			Status: "FAILURE", Progress: "100%", FailReason: failureMessage, Description: failureMessage,
+		}
+	}
 	midjourneyTask.MjId = originTask.MjId
 	midjourneyTask.Progress = originTask.Progress
 	midjourneyTask.PromptEn = originTask.PromptEn
@@ -162,7 +175,6 @@ func coverMidjourneyTaskDto(c *gin.Context, originTask *model.Midjourney) (midjo
 		midjourneyTask.VideoUrl = originTask.VideoUrl
 	}
 	midjourneyTask.Status = originTask.Status
-	midjourneyTask.FailReason = originTask.FailReason
 	midjourneyTask.Action = originTask.Action
 	midjourneyTask.Description = originTask.Description
 	midjourneyTask.Prompt = originTask.Prompt
@@ -188,6 +200,21 @@ func coverMidjourneyTaskDto(c *gin.Context, originTask *model.Midjourney) (midjo
 		}
 	}
 	return
+}
+
+// Write only the client-facing failure, after accounting has seen the original
+// result. Some MJ endpoints report a rejected task with HTTP 200.
+func writeMidjourneyFailure(c *gin.Context, info *relaycommon.RelayInfo, response *dto.MidjourneyResponseWithStatusCode) {
+	status := response.StatusCode
+	if status < 400 || status > 599 {
+		status = http.StatusBadGateway
+	}
+	result := response.Response
+	failure := types.WithOpenAIError(types.OpenAIError{Type: "midjourney_error", Code: result.Code, Message: strings.TrimSpace(result.Description + " " + result.Result)}, status)
+	channel := types.ChannelError{ChannelId: c.GetInt("channel_id"), UsingKey: common.GetContextKeyString(c, constant.ContextKeyChannelKey)}
+	policy := service.ProcessChannelError(c, channel, failure, info)
+	public := policy.ClientError(types.RelayFormatMjProxy, failure)
+	c.JSON(public.StatusCode, dto.MidjourneyResponse{Code: constant.MjErrorUnknown, Description: common.MessageWithRequestId(public.Error(), c.GetString(common.RequestIdKey))})
 }
 
 func RelaySwapFace(c *gin.Context, info *relaycommon.RelayInfo) *dto.MidjourneyResponse {
@@ -299,6 +326,10 @@ func RelaySwapFace(c *gin.Context, info *relaycommon.RelayInfo) *dto.MidjourneyR
 		model.UpdateUserUsedQuotaAndRequestCount(info.UserId, midjourneyTask.Quota)
 		model.UpdateChannelUsedQuota(billingChannelId, midjourneyTask.Quota)
 	}
+	if !accepted {
+		writeMidjourneyFailure(c, info, mjResp)
+		return nil
+	}
 	c.Writer.WriteHeader(mjResp.StatusCode)
 	respBody, err := common.Marshal(midjResponse)
 	if err != nil {
@@ -335,6 +366,11 @@ func RelayMidjourneyTaskImageSeed(c *gin.Context) *dto.MidjourneyResponse {
 		return &midjResponseWithStatus.Response
 	}
 	midjResponse := &midjResponseWithStatus.Response
+	if midjResponseWithStatus.StatusCode >= http.StatusBadRequest || midjResponse.Code != 1 {
+		info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelId: channel.Id, ApiKey: channel.Key, ChannelOtherSettings: channel.GetOtherSettings()}}
+		writeMidjourneyFailure(c, info, midjResponseWithStatus)
+		return nil
+	}
 	c.Writer.WriteHeader(midjResponseWithStatus.StatusCode)
 	respBody, err := common.Marshal(midjResponse)
 	if err != nil {
@@ -358,7 +394,8 @@ func RelayMidjourneyTask(c *gin.Context, relayMode int) *dto.MidjourneyResponse 
 				Description: "task_no_found",
 			}
 		}
-		midjourneyTask := coverMidjourneyTaskDto(c, originTask)
+		failure := service.MidjourneyFailureDisplayTask(originTask)
+		midjourneyTask := coverMidjourneyTaskDto(originTask, service.PublicTaskFailureMessage(failure))
 		respBody, err = common.Marshal(midjourneyTask)
 		if err != nil {
 			return &dto.MidjourneyResponse{
@@ -377,16 +414,17 @@ func RelayMidjourneyTask(c *gin.Context, relayMode int) *dto.MidjourneyResponse 
 				Description: "do_request_failed",
 			}
 		}
-		var tasks []dto.MidjourneyDto
+		tasks := make([]dto.MidjourneyDto, 0)
 		if len(condition.IDs) != 0 {
 			originTasks := model.GetByMJIds(userId, condition.IDs)
-			for _, originTask := range originTasks {
-				midjourneyTask := coverMidjourneyTaskDto(c, originTask)
-				tasks = append(tasks, midjourneyTask)
+			failures := make([]*model.Task, len(originTasks))
+			for i, originTask := range originTasks {
+				failures[i] = service.MidjourneyFailureDisplayTask(originTask)
 			}
-		}
-		if tasks == nil {
-			tasks = make([]dto.MidjourneyDto, 0)
+			messages := service.TaskFailureMessages(failures)
+			for i, originTask := range originTasks {
+				tasks = append(tasks, coverMidjourneyTaskDto(originTask, messages[failures[i]]))
+			}
 		}
 		respBody, err = common.Marshal(tasks)
 		if err != nil {
@@ -681,6 +719,10 @@ func RelayMidjourneySubmit(c *gin.Context, relayInfo *relaycommon.RelayInfo) *dt
 		model.UpdateChannelUsedQuota(billingChannelId, midjourneyTask.Quota)
 	}
 
+	if !accepted {
+		writeMidjourneyFailure(c, relayInfo, midjResponseWithStatus)
+		return nil
+	}
 	if midjResponse.Code == 22 { //22-排队中，说明任务已存在
 		//修改返回值
 		newBody := strings.Replace(string(responseBody), `"code":22`, `"code":1`, -1)

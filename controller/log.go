@@ -6,6 +6,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
+	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
@@ -55,7 +56,15 @@ func limitLogTimeRange(startTimestamp int64, endTimestamp int64) (int64, error) 
 	return startTimestamp, nil
 }
 
+func logDetailPermissions(c *gin.Context) model.LogDetailPermissions {
+	return model.LogDetailPermissions{
+		ActualModel:   middleware.CanAccessPermission(c, authz.UsageLogActualModelView),
+		UpstreamError: middleware.CanAccessPermission(c, authz.UsageLogUpstreamErrorView),
+	}
+}
+
 func GetAllLogs(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	pageInfo := common.GetPageQuery(c)
 	logs, total, err := model.GetAllLogs(logFilterFromQuery(c, true), pageInfo.GetStartIdx(), pageInfo.GetPageSize())
 	if err != nil {
@@ -67,9 +76,7 @@ func GetAllLogs(c *gin.Context) {
 	} else {
 		model.FormatRootLogs(logs)
 	}
-	if !authz.Can(c.GetInt("id"), c.GetInt("role"), authz.UsageLogActualModelView) {
-		model.HideActualModelNames(logs)
-	}
+	logDetailPermissions(c).Apply(logs)
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(logs)
 	common.ApiSuccess(c, pageInfo)
@@ -145,8 +152,8 @@ func exportLogs(c *gin.Context, all bool) {
 
 	count := 0
 	writeLog := func(log *model.Log) error {
-		if all && !authz.Can(userId, c.GetInt("role"), authz.UsageLogActualModelView) {
-			model.HideActualModelNames([]*model.Log{log})
+		if all {
+			logDetailPermissions(c).Apply([]*model.Log{log})
 		}
 		line, err := common.Marshal(log)
 		if err != nil {

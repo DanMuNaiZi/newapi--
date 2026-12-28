@@ -202,7 +202,12 @@ func TestOaiResponsesStreamHandlerCompletionLifecycle(t *testing.T) {
 				require.Contains(t, info.ResponsesUsageInfo.BuiltInTools, dto.BuildInToolImageGeneration)
 				assert.Equal(t, 1, info.ResponsesUsageInfo.BuiltInTools[dto.BuildInToolImageGeneration].CallCount)
 			}
-			if tc.failWrite == 0 {
+			if tc.responseStatus == "failed" {
+				assert.Contains(t, writer.Body.String(), dto.DefaultUpstreamErrorDisplayMessage)
+				assert.Contains(t, writer.Body.String(), `"status":"failed"`)
+				assert.Contains(t, writer.Body.String(), `"total_tokens":12`)
+				assert.NotContains(t, writer.Body.String(), `"image-data"`)
+			} else if tc.failWrite == 0 {
 				assert.Contains(t, writer.Body.String(), payload+"\n\n")
 			} else {
 				assert.ErrorIs(t, info.StreamStatus.EndError, writer.writeErr)
@@ -704,5 +709,30 @@ func TestAzureHostedWebSearch(t *testing.T) {
 			}
 			assert.Equal(t, map[string]int{"bing_web_search": 5}, billed)
 		})
+	}
+}
+
+func TestRealtimeErrorProjectionPreservesResponseIdentityAndUsage(t *testing.T) {
+	previous := constant.ErrorLogEnabled
+	constant.ErrorLogEnabled = false
+	t.Cleanup(func() { constant.ErrorLogEnabled = previous })
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/realtime", nil)
+	info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelOtherSettings: dto.ChannelOtherSettings{UpstreamErrorDisplay: &dto.UpstreamErrorDisplaySettings{Message: "retry later", StatusCode: 503, ShowDetails: true}}}}
+	for _, frame := range []string{
+		`{"type":"error","event_id":"evt","error":{"message":"private diagnostic","param":"private parameter"},"extra":"private"}`,
+		`{"type":"response.done","event_id":"evt","response":{"id":"resp_11","status":"failed","status_details":{"error":{"message":"private details"}},"usage":{"total_tokens":7},"output":["private"]}}`,
+	} {
+		var event dto.RealtimeEvent
+		require.NoError(t, common.UnmarshalJsonStr(frame, &event))
+		body, err := projectRealtimeFailure(c, info, &event, []byte(frame))
+		require.NoError(t, err)
+		assert.Contains(t, string(body), "retry later")
+		assert.NotContains(t, string(body), "private")
+		assert.Contains(t, string(body), `"event_id":"evt"`)
+		if event.Response != nil {
+			assert.Contains(t, string(body), `"total_tokens":7`)
+			assert.Contains(t, string(body), `"id":"resp_11"`)
+		}
 	}
 }

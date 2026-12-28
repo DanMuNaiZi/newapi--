@@ -245,14 +245,45 @@ it('admits only the assigned management resources and model sections, not role n
 })
 
 it.each([
-  { role: 5, write: false, operate: false, sensitive: false },
-  { role: 5, write: true, operate: false, sensitive: false },
-  { role: 5, write: false, operate: true, sensitive: false },
-  { role: 5, write: false, operate: false, sensitive: true },
-  { role: 100, write: true, operate: true, sensitive: true },
+  {
+    role: 5,
+    write: false,
+    operate: false,
+    sensitive: false,
+    diagnostics: false,
+  },
+  {
+    role: 5,
+    write: true,
+    operate: false,
+    sensitive: false,
+    diagnostics: false,
+  },
+  {
+    role: 5,
+    write: false,
+    operate: true,
+    sensitive: false,
+    diagnostics: false,
+  },
+  {
+    role: 5,
+    write: false,
+    operate: false,
+    sensitive: true,
+    diagnostics: false,
+  },
+  {
+    role: 5,
+    write: false,
+    operate: false,
+    sensitive: false,
+    diagnostics: true,
+  },
+  { role: 100, write: true, operate: true, sensitive: true, diagnostics: true },
 ])(
-  'channel actions follow grant: $role/$write/$operate/$sensitive',
-  async ({ role, write, operate, sensitive }) => {
+  'channel actions follow grants for role=$role write=$write operate=$operate sensitive=$sensitive diagnostics=$diagnostics',
+  async ({ role, write, operate, sensitive, diagnostics }) => {
     useAuthStore.getState().auth.setUser({
       id: 8,
       username: 'manager',
@@ -268,6 +299,7 @@ it.each([
                   operate,
                   sensitive_write: sensitive,
                 },
+                usage_log: { upstream_error_view: diagnostics },
               },
             },
     })
@@ -307,8 +339,8 @@ it.each([
     expect(
       menu.getByRole('menuitem', { name: 'Usage report' })
     ).not.toHaveAttribute('aria-disabled', 'true')
-    expect(
-      menu.getByRole('menuitem', { name: 'Error Records' })
-    ).not.toHaveAttribute('aria-disabled', 'true')
+    const errors = menu.queryByRole('menuitem', { name: 'Error Records' })
+    if (diagnostics) expect(errors).toBeVisible()
+    else expect(errors).not.toBeInTheDocument()
   }
 )

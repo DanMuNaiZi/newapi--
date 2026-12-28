@@ -175,7 +175,7 @@ func NormalizeUpstreamErrorDisplaySettings(settings *UpstreamErrorDisplaySetting
 	if settings == nil {
 		return result
 	}
-	result.ShowDetails = settings.ShowDetails
+	// Legacy show_details is intentionally ignored. Only fixed messages may be public.
 	if settings.StatusCode >= http.StatusBadRequest && settings.StatusCode <= 599 {
 		result.StatusCode = settings.StatusCode
 	}
@@ -216,7 +216,7 @@ type ChannelErrorDisplayRule struct {
 
 func (r ChannelErrorDisplayRule) Validate() error {
 	switch r.Mode {
-	case ChannelErrorDisplayModeInherit, ChannelErrorDisplayModeGeneric, ChannelErrorDisplayModeOriginal:
+	case ChannelErrorDisplayModeInherit, ChannelErrorDisplayModeGeneric:
 		return nil
 	case ChannelErrorDisplayModeCustom:
 		if r.StatusCode < http.StatusBadRequest || r.StatusCode > 599 {

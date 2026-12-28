@@ -3091,7 +3091,7 @@ export function ChannelMutateDrawer({
       <Alert>
         <AlertDescription>
           {t(
-            'Upstream error details are always sanitized before display. Channel keys, access tokens, and authorization headers are never shown.'
+            'Clients receive the generic error below unless a matching error has an approved public message.'
           )}
         </AlertDescription>
       </Alert>
@@ -3099,31 +3099,6 @@ export function ChannelMutateDrawer({
         disabled={(isEditing && !canEditChannel) || isSubmitting}
         className='space-y-4 disabled:opacity-60'
       >
-        <FormField
-          control={form.control}
-          name='upstream_error_show_details'
-          render={({ field }) => (
-            <FormItem className={sideDrawerSwitchItemClassName()}>
-              <div className='space-y-0.5'>
-                <FormLabel>
-                  {t('Show sanitized upstream error details by default')}
-                </FormLabel>
-                <FormDescription>
-                  {t(
-                    'When disabled, clients receive the generic status code and message below.'
-                  )}
-                </FormDescription>
-              </div>
-              <FormControl>
-                <Switch
-                  checked={field.value}
-                  onCheckedChange={field.onChange}
-                />
-              </FormControl>
-            </FormItem>
-          )}
-        />
-
         <div className='grid gap-4 sm:grid-cols-[10rem_1fr]'>
           <FormField
             control={form.control}

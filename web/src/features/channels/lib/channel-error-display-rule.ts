@@ -18,12 +18,12 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
 
-import type { ChannelErrorRecord } from '../types'
+import type { ChannelErrorDisplayRule } from '../types'
 import { MAX_UPSTREAM_ERROR_MESSAGE_LENGTH } from './channel-form'
 
 export const channelErrorDisplayRuleSchema = z
   .object({
-    display_mode: z.enum(['inherit', 'generic', 'original', 'custom']),
+    display_mode: z.enum(['inherit', 'generic', 'custom']),
     display_status_code: z.number().int().optional(),
     display_message: z.string().optional(),
   })
@@ -61,10 +61,13 @@ export type ChannelErrorDisplayRuleFormValues = z.infer<
 >
 
 export function channelErrorDisplayRuleDefaults(
-  record?: ChannelErrorRecord | null
+  record?: ChannelErrorDisplayRule | null
 ): ChannelErrorDisplayRuleFormValues {
   return {
-    display_mode: record?.display_mode || 'inherit',
+    display_mode:
+      record?.display_mode === 'original'
+        ? 'generic'
+        : record?.display_mode || 'inherit',
     display_status_code: record?.display_status_code || 503,
     display_message: record?.display_message || '',
   }

@@ -49,6 +49,13 @@ func OpenaiTTSHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 					usage.TotalTokens = simpleResponse.TotalTokens
 				}
 			}
+			if failure := helper.OpenAIStreamFailure(data, sr.UpstreamEventType()); failure != nil {
+				sr.Error(failure)
+				if err := helper.WriteStreamFailure(c, info, failure); err != nil {
+					sr.Stop(err)
+				}
+				return
+			}
 			if err := helper.StringData(c, data); err != nil {
 				sr.Error(err)
 			}

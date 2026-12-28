@@ -252,7 +252,7 @@ func serveTaskPluginProtocol(
 	// The request plugins' report hooks receive the submission once the
 	// client has the response.
 	defer func() {
-		requestplugin.Report(c, types.RelayFormatTask, relayInfo, nil, taskReportError(taskErr))
+		requestplugin.Report(c, types.RelayFormatTask, relayInfo, nil, taskReportError(publicTaskError(c, taskErr)))
 	}()
 	submissionStage := "relay_info"
 	// A Responses client only observes an asynchronous task. Once admitted,
@@ -511,6 +511,20 @@ func streamTaskPluginProtocol(
 				loadElapsed.Milliseconds(),
 			)
 		}
+		if task.Status == model.TaskStatusFailure {
+			machine.SetPublicTaskFailure(service.PublicTaskFailureMessage(task))
+			events, err := machine.ApplyTick(relay.ProtocolEventResult{}, lastStatus)
+			if err != nil {
+				logger.LogError(c, common.LogText("task protocol failure event failed: %s", err.Error()))
+				return
+			}
+			for _, event := range events {
+				if err := writeTaskPluginProtocolEvent(c, event); err != nil {
+					return
+				}
+			}
+			return
+		}
 		view, viewErr := service.BuildTaskPluginView(task)
 		if viewErr != nil {
 			logger.LogError(c, common.LogText("build task protocol view failed: %s", viewErr.Error()))
@@ -754,6 +768,7 @@ func waitTaskPluginProtocol(
 		}
 		if !loadOverloaded && (task.Status == model.TaskStatusSuccess || task.Status == model.TaskStatusFailure) {
 			if task.Status == model.TaskStatusFailure {
+				machine.SetPublicTaskFailure(service.PublicTaskFailureMessage(task))
 				writeTaskPluginProtocolFailureResponse(c, machine, string(task.Status))
 				return
 			}
@@ -1029,6 +1044,7 @@ func retrieveTaskPluginResponse(c *gin.Context, deps pluginProtocolBridgeDeps) {
 	}
 
 	if task.Status == model.TaskStatusFailure {
+		machine.SetPublicTaskFailure(service.PublicTaskFailureMessage(task))
 		logger.LogDebug(c, "task_plugin subsystem=protocol event=retrieve_final generation=%d plugin=%q public_task_id=%q status=%q", generationNumber, plugin.Meta.Key, task.TaskID, taskPluginDebugStatus(string(task.Status)))
 		writeTaskPluginProtocolFailureResponse(c, machine, string(task.Status))
 		return
@@ -1240,6 +1256,11 @@ func writeTaskPluginProtocolEvent(c *gin.Context, event dto.PluginResponsesStrea
 }
 
 func respondPluginProtocolSubmissionError(c *gin.Context, taskErr *dto.TaskError) {
+	if isUpstreamTaskError(taskErr) {
+		public := publicTaskError(c, taskErr)
+		respondPluginProtocolError(c, public.StatusCode, public.Code, common.MessageWithRequestId(public.Message, c.GetString(common.RequestIdKey)))
+		return
+	}
 	status := http.StatusInternalServerError
 	if taskErr != nil && taskErr.StatusCode >= 400 && taskErr.StatusCode <= 599 {
 		status = taskErr.StatusCode

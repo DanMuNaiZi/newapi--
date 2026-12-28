@@ -318,3 +318,56 @@ func TestAccessTokenVerificationScopesAreAllListed(t *testing.T) {
 		assert.True(t, listed, "verification scope %s has no access token rule", scope)
 	}
 }
+
+func TestChannelErrorDiagnosticsRequirePermissionAndTokenScope(t *testing.T) {
+	setupRelayRouterTestDB(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.UserAccessToken{}, &model.AuditLog{}, &model.Channel{}, &model.ChannelErrorRecord{}, &model.CasbinRule{}, &model.AuthzRole{}))
+	common.IsMasterNode = true
+	require.NoError(t, authz.Init(model.DB))
+	engine := gin.New()
+	SetApiRouter(engine)
+	user := model.User{Username: "channel-diagnostics", AffCode: "channel-diag", Role: common.RoleAdminUser, Group: "default", Status: common.UserStatusEnabled}
+	require.NoError(t, model.DB.Create(&user).Error)
+	channel := model.Channel{Name: "diagnostic-channel", Key: "fixture"}
+	require.NoError(t, model.DB.Create(&channel).Error)
+	record, err := model.UpsertChannelErrorRecord(model.ChannelErrorRecordInput{ChannelID: channel.Id, SampleMessage: "internal maintenance", UpstreamStatusCode: 502, FinalStatusCode: 502})
+	require.NoError(t, err)
+	endpoint := "/api/channel/" + strconv.Itoa(channel.Id) + "/errors"
+	for _, scoped := range []bool{false, true} {
+		scopes := []string{service.AccessTokenScopeOf(authz.ChannelRead), service.AccessTokenScopeOf(authz.ChannelWrite)}
+		if scoped {
+			scopes = append(scopes, service.AccessTokenScopeOf(authz.UsageLogUpstreamErrorView))
+		}
+		suffix, err := common.GenerateRandomCharsKey(43)
+		require.NoError(t, err)
+		raw := model.AccessTokenPrefix + suffix
+		pat := model.UserAccessToken{Name: "diagnostics", TokenHash: model.AccessTokenFingerprint(raw), TokenHint: model.AccessTokenHint(raw)}
+		require.NoError(t, pat.SetScopes(scopes))
+		require.NoError(t, model.CreateUserAccessToken(user.Id, &pat, service.AccessTokenMaxPerUser))
+		for _, granted := range []bool{true, false} {
+			require.NoError(t, authz.SetUserPermissions(user.Id, authz.PermissionsMap{authz.ResourceUsageLog: {authz.ActionUpstreamErrorView: granted}}))
+			for _, method := range []string{http.MethodGet, http.MethodPut} {
+				path := endpoint
+				if method == http.MethodPut {
+					path += "/" + strconv.FormatUint(uint64(record.ID), 10) + "/display"
+				}
+				req := httptest.NewRequest(method, path, strings.NewReader(`{"display_mode":"generic"}`))
+				req.Header.Set("Authorization", "Bearer "+raw)
+				req.Header.Set("Content-Type", "application/json")
+				w := httptest.NewRecorder()
+				engine.ServeHTTP(w, req)
+				if scoped && granted {
+					require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+					assert.Contains(t, w.Header().Get("Cache-Control"), "no-store")
+					require.Contains(t, w.Body.String(), `"success":true`)
+					if method == http.MethodGet {
+						assert.Contains(t, w.Body.String(), "internal maintenance")
+					}
+				} else {
+					assert.Equal(t, http.StatusForbidden, w.Code)
+					assert.NotContains(t, w.Body.String(), "internal maintenance")
+				}
+			}
+		}
+	}
+}

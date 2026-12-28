@@ -50,7 +50,6 @@ describe('channel upstream error display form', () => {
   test('uses safe defaults when the channel has no display setting', () => {
     const defaults = transformChannelToFormDefaults(buildChannel())
 
-    assert.equal(defaults.upstream_error_show_details, false)
     assert.equal(defaults.upstream_error_status_code, 503)
     assert.equal(defaults.upstream_error_message, DEFAULT_MESSAGE)
   })
@@ -66,19 +65,20 @@ describe('channel upstream error display form', () => {
       })
     )
 
-    assert.equal(defaults.upstream_error_show_details, true)
     assert.equal(defaults.upstream_error_status_code, 502)
     assert.equal(defaults.upstream_error_message, 'Provider unavailable')
   })
 
-  test('serializes the setting without dropping unrelated channel settings', () => {
+  test('clears legacy original display without dropping unrelated settings', () => {
     const values = {
       ...CHANNEL_FORM_DEFAULT_VALUES,
       name: 'OpenAI',
       key: 'sk-test',
       models: 'gpt-4o',
-      settings: JSON.stringify({ existing_option: 'keep-me' }),
-      upstream_error_show_details: true,
+      settings: JSON.stringify({
+        existing_option: 'keep-me',
+        upstream_error_display: { show_details: true },
+      }),
       upstream_error_status_code: 502,
       upstream_error_message: 'Provider unavailable',
     }
@@ -91,7 +91,7 @@ describe('channel upstream error display form', () => {
     for (const settings of [createSettings, updateSettings]) {
       assert.equal(settings.existing_option, 'keep-me')
       assert.deepEqual(settings.upstream_error_display, {
-        show_details: true,
+        show_details: false,
         status_code: 502,
         message: 'Provider unavailable',
       })

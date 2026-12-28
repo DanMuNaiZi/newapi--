@@ -521,6 +521,38 @@ func RequirePermission(permission authz.Permission) func(c *gin.Context) {
 	}
 }
 
+// CanAccessPermission checks the live account permission and the matching
+// scope when the request uses a scoped personal access token.
+func CanAccessPermission(c *gin.Context, permission authz.Permission) bool {
+	if c == nil || !authz.Can(c.GetInt("id"), c.GetInt("role"), permission) {
+		return false
+	}
+	if c.GetInt("access_token_id") == 0 {
+		return true
+	}
+	scopes, ok := c.Get("access_token_scopes")
+	if !ok {
+		return false
+	}
+	tokenScopes, ok := scopes.([]string)
+	if !ok {
+		return false
+	}
+	return service.AccessTokenScopeGranted(tokenScopes, service.AccessTokenScopeOf(permission))
+}
+
+// RequireAccessPermission checks a secondary permission whose scope is not
+// represented by the route's primary personal-access-token scope.
+func RequireAccessPermission(permission authz.Permission) func(c *gin.Context) {
+	return func(c *gin.Context) {
+		if CanAccessPermission(c, permission) {
+			c.Next()
+			return
+		}
+		abortWithWebMessage(c, http.StatusForbidden, "", common.NewMessage("Unauthorized, insufficient privileges"))
+	}
+}
+
 func RequireAnyPermission(permissions ...authz.Permission) func(c *gin.Context) {
 	return func(c *gin.Context) {
 		role := c.GetInt("role")

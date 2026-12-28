@@ -106,8 +106,11 @@ export function useUsageLogsContext() {
 export function useLogsViewScope() {
   const role = useAuthStore((state) => state.auth.user?.role ?? ROLE.GUEST)
   const { viewScope, setViewScope } = useUsageLogsContext()
-  const { canViewGlobalLogs: canManageScope, canViewActualModel } =
-    useUsageLogAccess()
+  const {
+    canViewGlobalLogs: canManageScope,
+    canViewActualModel,
+    canViewUpstreamError,
+  } = useUsageLogAccess()
   const viewAccess = resolveLogsViewAccess(role, viewScope, canManageScope)
   const isAdminView = viewAccess !== 'self'
   const isRootView = viewAccess === 'root'
@@ -120,5 +123,6 @@ export function useLogsViewScope() {
     isRootView,
     viewAccess,
     canViewActualModel: isAdminView && canViewActualModel,
+    canViewUpstreamError: isAdminView && canViewUpstreamError,
   }
 }

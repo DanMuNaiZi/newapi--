@@ -18,18 +18,33 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import assert from 'node:assert/strict'
 
-import { describe, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
-import { channelErrorDisplayRuleSchema } from './channel-error-display-rule'
+import {
+  channelErrorDisplayRuleDefaults,
+  channelErrorDisplayRuleSchema,
+} from './channel-error-display-rule'
 
 describe('channel error display rule validation', () => {
-  test('accepts inherit, generic, and original without custom fields', () => {
-    for (const display_mode of ['inherit', 'generic', 'original'] as const) {
+  test('accepts inherit and generic without custom fields', () => {
+    for (const display_mode of ['inherit', 'generic'] as const) {
       assert.equal(
         channelErrorDisplayRuleSchema.safeParse({ display_mode }).success,
         true
       )
     }
+  })
+
+  test('a legacy original rule becomes generic and cannot be saved as original', () => {
+    expect(
+      channelErrorDisplayRuleDefaults({
+        display_mode: 'original',
+      }).display_mode
+    ).toBe('generic')
+    expect(
+      channelErrorDisplayRuleSchema.safeParse({ display_mode: 'original' })
+        .success
+    ).toBe(false)
   })
 
   test('requires a valid status and message for custom mode', () => {

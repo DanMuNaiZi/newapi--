@@ -11,8 +11,10 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 
@@ -212,8 +214,13 @@ func runMidjourneyTaskUpdateOnce(ctx context.Context, report func(processed, tot
 			won, err := task.UpdateWithStatus(preStatus)
 			if err != nil {
 				logger.LogError(ctx, common.LogText("UpdateMidjourneyTask task error: %s", err.Error()))
-			} else if won && shouldReturnQuota {
-				service.RefundMidjourneyQuota(ctx, task, "Composition failed")
+			} else if won {
+				if preStatus != "FAILURE" {
+					service.RecordTaskUpstreamFailure(ctx, service.MidjourneyFailureDisplayTask(task))
+				}
+				if shouldReturnQuota {
+					service.RefundMidjourneyQuota(ctx, task, "Composition failed")
+				}
 			}
 		}
 	}
@@ -292,14 +299,9 @@ func GetAllMidjourney(c *gin.Context) {
 	items := model.GetAllTasks(pageInfo.GetStartIdx(), pageInfo.GetPageSize(), queryParams)
 	total := model.CountAllTasks(queryParams)
 
-	if setting.MjForwardUrlEnabled {
-		for i, midjourney := range items {
-			midjourney.ImageUrl = system_setting.ServerAddress + "/mj/image/" + midjourney.MjId
-			items[i] = midjourney
-		}
-	}
+	c.Header("Cache-Control", "private, no-store")
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(items)
+	pageInfo.SetItems(projectMidjourneyTaskList(items, middleware.CanAccessPermission(c, authz.UsageLogUpstreamErrorView)))
 	common.ApiSuccess(c, pageInfo)
 }
 
@@ -317,13 +319,35 @@ func GetUserMidjourney(c *gin.Context) {
 	items := model.GetAllUserTask(userId, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), queryParams)
 	total := model.CountAllUserTask(userId, queryParams)
 
-	if setting.MjForwardUrlEnabled {
-		for i, midjourney := range items {
-			midjourney.ImageUrl = system_setting.ServerAddress + "/mj/image/" + midjourney.MjId
-			items[i] = midjourney
+	pageInfo.SetTotal(int(total))
+	pageInfo.SetItems(projectMidjourneyTaskList(items, false))
+	common.ApiSuccess(c, pageInfo)
+}
+
+func projectMidjourneyTaskList(items []*model.Midjourney, viewUpstreamError bool) []model.Midjourney {
+	failures := make([]*model.Task, len(items))
+	for i, item := range items {
+		failures[i] = service.MidjourneyFailureDisplayTask(item)
+	}
+	messages := service.TaskFailureMessages(failures)
+	result := make([]model.Midjourney, len(items))
+	for i, item := range items {
+		result[i] = *item
+		if failure := failures[i]; failure != nil {
+			projected := &result[i]
+			projected.FailReason = messages[failure]
+			if viewUpstreamError {
+				if diagnostic := service.TaskFailureDiagnostic(failure); diagnostic != "" {
+					projected.FailReason = diagnostic
+				}
+			}
+			projected.Description = messages[failure]
+			projected.State = ""
+			projected.ImageUrl, projected.VideoUrl, projected.VideoUrls = "", "", ""
+			projected.Properties, projected.Buttons = "", ""
+		} else if setting.MjForwardUrlEnabled {
+			result[i].ImageUrl = system_setting.ServerAddress + "/mj/image/" + item.MjId
 		}
 	}
-	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(items)
-	common.ApiSuccess(c, pageInfo)
+	return result
 }

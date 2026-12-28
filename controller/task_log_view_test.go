@@ -121,7 +121,7 @@ func TestTaskLogDTOKeepsFailureReasonAndDoesNotMarkPluginTaskLegacy(t *testing.T
 		FailReason: "provider rejected the request",
 	}
 	failedView := tasksToDto([]*model.Task{failed}, false, common.RoleCommonUser)[0]
-	assert.Equal(t, "provider rejected the request", failedView.FailReason)
+	assert.Equal(t, service.GenericUpstreamErrorMessage(), failedView.FailReason)
 	assert.False(t, failedView.LegacyVideoAvailable)
 
 	pluginTask := &model.Task{
@@ -157,16 +157,18 @@ func TestTaskFailureProjectionsProtectModelAndSecretsWithoutMutatingTask(t *test
 		name              string
 		role              int
 		actualModelAccess bool
+		upstreamAccess    bool
 	}{
-		{"ordinary user", common.RoleCommonUser, false},
-		{"ordinary user cannot elevate projection", common.RoleCommonUser, true},
-		{"restricted administrator", common.RoleAuthorizedAdmin, false},
-		{"restricted full administrator", common.RoleAdminUser, false},
-		{"permitted authorized administrator", common.RoleAuthorizedAdmin, true},
-		{"permitted administrator", common.RoleAdminUser, true},
+		{"ordinary user", common.RoleCommonUser, false, false},
+		{"ordinary user cannot elevate projection", common.RoleCommonUser, true, true},
+		{"restricted administrator", common.RoleAuthorizedAdmin, false, false},
+		{"restricted full administrator", common.RoleAdminUser, false, false},
+		{"administrator with upstream error permission", common.RoleAuthorizedAdmin, false, true},
+		{"administrator with actual model permission", common.RoleAdminUser, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			view := tasksToDto([]*model.Task{task}, false, tc.role, tc.actualModelAccess)[0]
+			access := model.LogDetailPermissions{ActualModel: tc.actualModelAccess, UpstreamError: tc.upstreamAccess}
+			view := tasksToDto([]*model.Task{task}, false, tc.role, access)[0]
 			properties, ok := view.Properties.(model.Properties)
 			require.True(t, ok)
 			assert.Equal(t, "requested-model", properties.OriginModelName)
@@ -176,7 +178,11 @@ func TestTaskFailureProjectionsProtectModelAndSecretsWithoutMutatingTask(t *test
 			} else {
 				assert.Empty(t, properties.UpstreamModelName)
 			}
-			assert.Contains(t, view.FailReason, "requested-model")
+			if tc.role >= common.RoleAuthorizedAdmin && tc.upstreamAccess {
+				assert.Contains(t, view.FailReason, "requested-model")
+			} else {
+				assert.Equal(t, service.GenericUpstreamErrorMessage(), view.FailReason)
+			}
 			assert.NotContains(t, view.FailReason, "private-model")
 			assert.NotContains(t, view.FailReason, "channel-key-secret")
 			assert.NotContains(t, view.FailReason, "private-password")
@@ -199,7 +205,7 @@ func TestTaskFailureProjectionsProtectModelAndSecretsWithoutMutatingTask(t *test
 	t.Run("historical task without a requested model", func(t *testing.T) {
 		historical := &model.Task{Status: model.TaskStatusFailure, Properties: model.Properties{UpstreamModelName: "private-model"}, FailReason: "private-model failed"}
 		view := relay.TaskModel2Dto(historical)
-		assert.Equal(t, "requested model failed", view.FailReason)
+		assert.Equal(t, service.GenericUpstreamErrorMessage(), view.FailReason)
 		assert.Empty(t, view.ResultURL)
 		assert.Equal(t, "private-model failed", historical.FailReason)
 	})
@@ -256,7 +262,7 @@ func TestTaskUserPreviewUsesSanitizedTargetProjection(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "/v1/tasks/"+task.TaskID, nil)
 	GetTask(c)
 	assert.Equal(t, http.StatusOK, response.Code)
-	assert.Contains(t, response.Body.String(), "requested-model")
+	assert.Contains(t, response.Body.String(), service.GenericUpstreamErrorMessage())
 	assert.NotContains(t, response.Body.String(), "private-model")
 	assert.NotContains(t, response.Body.String(), "private-token")
 	assert.NotContains(t, response.Body.String(), "private-body")

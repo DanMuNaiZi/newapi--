@@ -420,9 +420,9 @@ func pollTaskBatch(ctx context.Context, adaptor BatchTaskPollingAdaptor, channel
 			task.Progress = responseItem.TaskInfo.Progress
 		}
 		if responseItem.TaskInfo.Reason != "" || task.Status == model.TaskStatusFailure {
-			logger.LogInfo(ctx, common.LogText("%s failed: %s", task.TaskID, common.LocalLogPreview(SanitizeTaskFailureReason(task))))
 			task.Status = model.TaskStatusFailure
 			task.Progress = "100%"
+			logger.LogInfo(ctx, common.LogText("%s failed: %s", task.TaskID, common.LocalLogPreview(TaskFailureDiagnostic(task))))
 		}
 		if responseItem.TaskInfo.Status == model.TaskStatusSuccess {
 			task.Progress = "100%"
@@ -670,7 +670,7 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 			task.FinishTime = now
 		}
 		task.FailReason = taskResult.Reason
-		logger.LogInfo(ctx, common.LogText("Task %s failed: %s", task.TaskID, common.LocalLogPreview(SanitizeTaskFailureReason(task))))
+		logger.LogInfo(ctx, common.LogText("Task %s failed: %s", task.TaskID, common.LocalLogPreview(TaskFailureDiagnostic(task))))
 		taskResult.Progress = taskcommon.ProgressComplete
 		shouldFinalizeBilling = true
 	}
@@ -706,6 +706,7 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 
 // finalizeTerminalTask 终态统一收尾（状态 CAS 赢家调用，恰好一次）：采样 + 结算 + 失败兜底退款。
 func finalizeTerminalTask(ctx context.Context, adaptor TaskPollingAdaptor, task *model.Task, taskResult *relaycommon.TaskInfo) {
+	RecordTaskUpstreamFailure(ctx, task)
 	perfmetrics.RecordTaskResult(task, taskResult)
 	billingSettled := settleTaskBillingOnComplete(ctx, adaptor, task, taskResult)
 	if task.Status == model.TaskStatusFailure && !billingSettled {

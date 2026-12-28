@@ -36,5 +36,11 @@ export function useUsageLogAccess() {
     'actual_model_view'
   )
 
-  return { canViewGlobalLogs, canViewActualModel }
+  const canViewUpstreamError = hasPermission(
+    user,
+    ADMIN_PERMISSION_RESOURCES.USAGE_LOG,
+    'upstream_error_view'
+  )
+
+  return { canViewGlobalLogs, canViewActualModel, canViewUpstreamError }
 }

@@ -212,10 +212,15 @@ func ProjectResponsesFailureEvent(payload []byte, upstreamModel, clientModel str
 		return nil, err
 	}
 	projected := make(map[string]common.RawMessage)
-	for _, k := range []string{"type", "event_id", "stream_id", "response_id", "sequence_number"} {
-		if val, ok := envelope[k]; ok {
-			projected[k] = val
+	for _, k := range []string{"type", "event_id", "stream_id", "response_id"} {
+		var val string
+		if raw, ok := envelope[k]; ok && common.Unmarshal(raw, &val) == nil && val != "" {
+			projected[k] = raw
 		}
+	}
+	var sequence int64
+	if raw, ok := envelope["sequence_number"]; ok && common.Unmarshal(raw, &sequence) == nil {
+		projected["sequence_number"] = raw
 	}
 	if common.JsonRawMessageToString(envelope["type"]) == "error" {
 		for k, v := range map[string]any{"code": clientError.Code, "message": clientError.Message, "param": clientError.Param} {
@@ -234,10 +239,31 @@ func ProjectResponsesFailureEvent(payload []byte, upstreamModel, clientModel str
 		}
 	}
 	response := make(map[string]common.RawMessage)
-	for _, k := range []string{"id", "object", "created_at", "completed_at", "status", "usage"} {
-		if val, ok := upstream[k]; ok {
-			response[k] = val
+	for _, k := range []string{"id", "object", "status"} {
+		var val string
+		if raw, ok := upstream[k]; ok && common.Unmarshal(raw, &val) == nil && val != "" {
+			response[k] = raw
 		}
+	}
+	for _, k := range []string{"created_at", "completed_at"} {
+		var val dto.IntValue
+		if raw, ok := upstream[k]; ok && common.Unmarshal(raw, &val) == nil {
+			response[k] = raw
+		}
+	}
+	var usage *struct {
+		InputTokens         int                     `json:"input_tokens"`
+		OutputTokens        int                     `json:"output_tokens"`
+		TotalTokens         int                     `json:"total_tokens"`
+		InputTokensDetails  *dto.InputTokenDetails  `json:"input_tokens_details,omitempty"`
+		OutputTokensDetails *dto.OutputTokenDetails `json:"output_tokens_details,omitempty"`
+	}
+	if raw, ok := upstream["usage"]; ok && common.Unmarshal(raw, &usage) == nil && usage != nil {
+		data, err := common.Marshal(usage)
+		if err != nil {
+			return nil, err
+		}
+		response["usage"] = data
 	}
 	if upstreamModel != "" && clientModel != "" {
 		data, err := common.Marshal(clientModel)

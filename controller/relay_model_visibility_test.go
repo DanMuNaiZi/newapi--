@@ -72,21 +72,23 @@ func TestProcessChannelErrorRecordsRequestedModelAndMasksMappedUpstream(t *testi
 	var errorLog model.Log
 	require.NoError(t, db.Where("type = ? AND user_id = ?", model.LogTypeError, user.Id).First(&errorLog).Error)
 	assert.Equal(t, "gpt-5.6-sol", errorLog.ModelName)
-	assert.Contains(t, errorLog.Content, "model=gpt-5.6-sol")
+	assert.Equal(t, service.GenericUpstreamErrorMessage(), errorLog.Content)
 	assert.NotContains(t, errorLog.Content, "model=gpt-5.6-terra")
 
-	var other map[string]interface{}
+	var other map[string]any
 	require.NoError(t, common.Unmarshal([]byte(errorLog.Other), &other))
 	assert.Equal(t, "gpt-5.6-sol", other["request_model_name"])
 	assert.NotContains(t, other, "upstream_model_name")
 	assert.NotContains(t, other, "is_model_mapped")
-	adminInfo, ok := other["admin_info"].(map[string]interface{})
+	adminInfo, ok := other["admin_info"].(map[string]any)
 	require.True(t, ok)
+	assert.Contains(t, adminInfo["upstream_error"], "model=gpt-5.6-sol")
+	assert.NotContains(t, adminInfo["upstream_error"], "gpt-5.6-terra")
 	assert.Equal(t, "gpt-5.6-terra", adminInfo["upstream_model_name"])
 	assert.Equal(t, true, adminInfo["is_model_mapped"])
 
 	model.HideActualModelNames([]*model.Log{&errorLog})
-	var hiddenOther map[string]interface{}
+	var hiddenOther map[string]any
 	require.NoError(t, common.Unmarshal([]byte(errorLog.Other), &hiddenOther))
 	assert.NotContains(t, hiddenOther, "upstream_model_name")
 	assert.NotContains(t, hiddenOther, "is_model_mapped")
@@ -158,7 +160,7 @@ func TestMappedModelInStructuredLogResponses(t *testing.T) {
 	require.NoError(t, logDB.Create(&model.Log{
 		UserId: user.Id, TokenId: 43, ModelName: public, Type: model.LogTypeConsume, Content: "Model " + private, CreatedAt: common.GetTimestamp(),
 		Other: `{"request_model_name":"client-alias","public_id":9007199254740993,"admin_info":{
-			"upstream_model_name":"provider-model-revision","request_plugins":[{"detail":"model provider-model-revision"}],
+			"upstream_error":"second-row-diagnostic","upstream_model_name":"provider-model-revision","request_plugins":[{"detail":"model provider-model-revision"}],
 			"response_model":{"requested_model":"client-alias","upstream_model":"provider-model-revision","returned_model":"served-model"},
 			"upstream_system_fingerprint":"fp-private","billing_model":"price-private"},
             "historical":[{"system_fingerprint":"fp-legacy","upstream_model":"legacy-upstream","returned_model":"legacy-returned","actual_model_name":"legacy-actual"}],"content_parts":[{"key":"Model {{model}}","params":{"model":"provider-model-revision"}}]}`,
@@ -166,7 +168,7 @@ func TestMappedModelInStructuredLogResponses(t *testing.T) {
 	// Older unmapped requests stored the snapshot in the public scope.
 	require.NoError(t, logDB.Create(&model.Log{
 		UserId: user.Id, TokenId: 43, ModelName: public, Type: model.LogTypeConsume, CreatedAt: common.GetTimestamp(),
-		Other: `{"response_model":{"requested_model":"client-alias","upstream_model":"client-alias","returned_model":"client-alias-2026-11-12"}}`,
+		Other: `{"admin_info":{"upstream_error":"first-row-diagnostic"},"response_model":{"requested_model":"client-alias","upstream_model":"client-alias","returned_model":"client-alias-2026-11-12"}}`,
 	}).Error)
 	for _, tc := range []struct {
 		name    string
@@ -218,7 +220,7 @@ func TestMappedModelInStructuredLogResponses(t *testing.T) {
 
 	t.Run("export checks a revoked permission before writing the next row", func(t *testing.T) {
 		permissions := authz.PermissionsMap{authz.ResourceUsageLog: {
-			authz.ActionRead: true, authz.ActionExport: true, authz.ActionActualModelView: true,
+			authz.ActionRead: true, authz.ActionExport: true, authz.ActionActualModelView: true, authz.ActionUpstreamErrorView: true,
 		}}
 		require.NoError(t, authz.SetUserPermissionsForRole(delegated.Id, common.RoleAuthorizedAdmin, permissions))
 		w := httptest.NewRecorder()
@@ -228,6 +230,7 @@ func TestMappedModelInStructuredLogResponses(t *testing.T) {
 		c.Set("role", common.RoleAuthorizedAdmin)
 		c.Writer = &permissionRevokingExportWriter{ResponseWriter: c.Writer, revoke: func() {
 			permissions[authz.ResourceUsageLog][authz.ActionActualModelView] = false
+			permissions[authz.ResourceUsageLog][authz.ActionUpstreamErrorView] = false
 			require.NoError(t, authz.SetUserPermissionsForRole(delegated.Id, common.RoleAuthorizedAdmin, permissions))
 		}}
 
@@ -237,6 +240,8 @@ func TestMappedModelInStructuredLogResponses(t *testing.T) {
 		lines := strings.Split(strings.TrimSpace(w.Body.String()), "\n")
 		require.Len(t, lines, 3)
 		assert.Contains(t, lines[0], "client-alias-2026-11-12")
+		assert.Contains(t, lines[0], "first-row-diagnostic")
+		assert.NotContains(t, lines[1], "second-row-diagnostic")
 		for _, secret := range []string{private, "served-model", "fp-private", "price-private", "fp-legacy", "legacy-upstream", "legacy-returned", "legacy-actual"} {
 			assert.NotContains(t, lines[1], secret)
 		}
@@ -264,15 +269,14 @@ func TestFailedTaskPresenterOnlyReceivesPublicFailure(t *testing.T) {
 	task := &model.Task{TaskID: "public-id", Status: model.TaskStatusFailure, Properties: model.Properties{OriginModelName: "client-alias", UpstreamModelName: "provider-model-revision"}, PrivateData: model.TaskPrivateData{Key: "private-channel-credential"}, FailReason: "provider-model-revision failed private-channel-credential", Data: []byte(`{"model":"provider-model-revision","headers":{"private":"private-envelope"},"url":"https://cdn.example/video.mp4?download=1","error":{"code":"safe_validation","message":"provider-model-revision failed private-channel-credential, body: private-envelope","detail":{"retryable":false,"raw":"private-envelope"}}}`)}
 	view, err := service.BuildTaskPluginView(task)
 	require.NoError(t, err)
-	assert.Contains(t, view.FailReason, "client-alias")
+	assert.Equal(t, service.GenericUpstreamErrorMessage(), view.FailReason)
 	projected, ok := view.Data.(map[string]any)
 	require.True(t, ok)
-	assert.Equal(t, "https://cdn.example/video.mp4?download=1", projected["url"])
-	failure, ok := projected["error"].(map[string]any)
+	assert.NotContains(t, projected, "url")
+	failure, ok := projected["error"].(map[string]string)
 	require.True(t, ok)
-	assert.Equal(t, "safe_validation", failure["code"])
-	assert.Contains(t, failure["message"], "client-alias")
-	assert.Equal(t, map[string]bool{"retryable": false}, failure["detail"])
+	assert.Equal(t, "upstream_service_unavailable", failure["code"])
+	assert.Equal(t, view.FailReason, failure["message"])
 	encoded, err := common.Marshal(view)
 	require.NoError(t, err)
 	for _, v := range []string{"provider-model-revision", "private-channel-credential", "private-envelope"} {
@@ -282,5 +286,5 @@ func TestFailedTaskPresenterOnlyReceivesPublicFailure(t *testing.T) {
 	task.FailReason = `{"error":{"detail":{"trace":"private-raw-envelope"}}}`
 	view, err = service.BuildTaskPluginView(task)
 	require.NoError(t, err)
-	assert.Equal(t, "Upstream task failed", view.FailReason)
+	assert.Equal(t, service.GenericUpstreamErrorMessage(), view.FailReason)
 }

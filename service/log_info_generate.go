@@ -189,16 +189,23 @@ func appendStreamStatus(relayInfo *relaycommon.RelayInfo, other *model.LogOther)
 	if outcome := ss.ResponseOutcome(); outcome != "" {
 		streamInfo["response_status"] = outcome
 	}
-	if ss.EndError != nil {
-		streamInfo["end_error"] = ss.EndError.Error()
-	}
 	if ss.ErrorCount > 0 {
 		streamInfo["error_count"] = ss.ErrorCount
-		messages := make([]string, 0, len(ss.Errors))
+	}
+	if ss.EndError != nil || len(ss.Errors) > 0 {
+		var messages []string
+		if ss.EndError != nil {
+			messages = append(messages, ss.EndError.Error())
+		}
 		for _, e := range ss.Errors {
 			messages = append(messages, e.Message)
 		}
-		streamInfo["errors"] = messages
+		key := ""
+		if relayInfo.ChannelMeta != nil {
+			key = relayInfo.ApiKey
+		}
+		detail := relaycommon.ClientVisibleErrorMessage(relayInfo, strings.Join(messages, "; "))
+		other.SetAdmin("upstream_error", SanitizeUpstreamErrorMessage(detail, key))
 	}
 	other.SetPublic("stream_status", streamInfo)
 }

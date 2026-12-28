@@ -46,35 +46,54 @@ describe('usage log access tier', () => {
       wrapper: UsageLogsProvider,
     })
     expect(result.current.canViewActualModel).toBe(true)
+    expect(result.current.canViewUpstreamError).toBe(true)
     act(() => result.current.setViewScope('self'))
     expect(result.current.canViewActualModel).toBe(false)
+    expect(result.current.canViewUpstreamError).toBe(false)
   })
 
-  test('a regular administrator keeps log access when the model grant is revoked and loses global access when read is revoked', () => {
+  test('error diagnostics require a separate grant from real model diagnostics and global log access', () => {
     const operator = { id: 12, username: 'legacy-admin', role: ROLE.ADMIN }
-    const setGrants = (read: boolean, actual: boolean) => {
+    const setGrants = (read: boolean, actual: boolean, error = false) => {
       useAuthStore.getState().auth.setUser({
         ...operator,
         permissions: {
-          admin_permissions: { usage_log: { read, actual_model_view: actual } },
+          admin_permissions: {
+            usage_log: {
+              read,
+              actual_model_view: actual,
+              upstream_error_view: error,
+            },
+          },
         },
       })
     }
     setGrants(true, true)
-    const { result } = renderHook(useUsageLogAccess)
-    expect(result.current).toEqual({
-      canViewGlobalLogs: true,
+    const { result } = renderHook(useLogsViewScope, {
+      wrapper: UsageLogsProvider,
+    })
+    expect(result.current).toMatchObject({
+      canManageScope: true,
       canViewActualModel: true,
+      canViewUpstreamError: false,
+    })
+    act(() => setGrants(true, false, true))
+    expect(result.current).toMatchObject({
+      canManageScope: true,
+      canViewActualModel: false,
+      canViewUpstreamError: true,
     })
     act(() => setGrants(true, false))
-    expect(result.current).toEqual({
-      canViewGlobalLogs: true,
+    expect(result.current).toMatchObject({
+      canManageScope: true,
       canViewActualModel: false,
+      canViewUpstreamError: false,
     })
-    act(() => setGrants(false, false))
-    expect(result.current).toEqual({
-      canViewGlobalLogs: false,
+    act(() => setGrants(false, false, true))
+    expect(result.current).toMatchObject({
+      canManageScope: false,
       canViewActualModel: false,
+      canViewUpstreamError: false,
     })
   })
 
@@ -91,11 +110,13 @@ describe('usage log access tier', () => {
     expect(result.current).toEqual({
       canViewGlobalLogs: false,
       canViewActualModel: false,
+      canViewUpstreamError: false,
     })
     act(() => useUserPreviewStore.getState().clear())
     expect(result.current).toEqual({
       canViewGlobalLogs: true,
       canViewActualModel: true,
+      canViewUpstreamError: true,
     })
   })
 

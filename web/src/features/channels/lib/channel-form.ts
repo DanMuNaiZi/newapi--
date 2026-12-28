@@ -266,7 +266,6 @@ export const channelFormSchema = z
       .string()
       .optional()
       .refine(isOptionalJsonObject, ERROR_MESSAGES.INVALID_JSON),
-    upstream_error_show_details: z.boolean().optional(),
     upstream_error_status_code: z
       .number()
       .int()
@@ -492,7 +491,6 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   param_override: '',
   header_override: '',
   settings: '{}',
-  upstream_error_show_details: false,
   upstream_error_status_code: DEFAULT_UPSTREAM_ERROR_STATUS_CODE,
   upstream_error_message: DEFAULT_UPSTREAM_ERROR_MESSAGE,
   other: '',
@@ -618,7 +616,6 @@ export function transformChannelToFormDefaults(
   let upstreamModelUpdateCheckEnabled = false
   let upstreamModelUpdateAutoSyncEnabled = false
   let upstreamModelUpdateIgnoredModels = ''
-  let upstreamErrorShowDetails = false
   let upstreamErrorStatusCode = DEFAULT_UPSTREAM_ERROR_STATUS_CODE
   let upstreamErrorMessage = DEFAULT_UPSTREAM_ERROR_MESSAGE
   let advancedCustom = ''
@@ -655,12 +652,6 @@ export function transformChannelToFormDefaults(
         ? parsed.upstream_model_update_ignored_models.join(',')
         : ''
       const upstreamErrorDisplay = parsed.upstream_error_display
-      if (
-        isJsonObjectValue(upstreamErrorDisplay) &&
-        typeof upstreamErrorDisplay.show_details === 'boolean'
-      ) {
-        upstreamErrorShowDetails = upstreamErrorDisplay.show_details
-      }
       if (
         isJsonObjectValue(upstreamErrorDisplay) &&
         Number.isInteger(upstreamErrorDisplay.status_code) &&
@@ -746,7 +737,6 @@ export function transformChannelToFormDefaults(
     upstream_model_update_check_enabled: upstreamModelUpdateCheckEnabled,
     upstream_model_update_auto_sync_enabled: upstreamModelUpdateAutoSyncEnabled,
     upstream_model_update_ignored_models: upstreamModelUpdateIgnoredModels,
-    upstream_error_show_details: upstreamErrorShowDetails,
     upstream_error_status_code: upstreamErrorStatusCode,
     upstream_error_message: upstreamErrorMessage,
     advanced_custom: advancedCustom,
@@ -921,7 +911,7 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
     formData.disable_task_polling_sleep === true
 
   settingsObj.upstream_error_display = {
-    show_details: formData.upstream_error_show_details === true,
+    show_details: false,
     status_code:
       formData.upstream_error_status_code || DEFAULT_UPSTREAM_ERROR_STATUS_CODE,
     message:

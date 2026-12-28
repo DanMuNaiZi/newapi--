@@ -683,6 +683,7 @@ func TestGeminiStreamHandlerWithoutUsageMetadataEstimatesInlineOutput(t *testing
 		frames               []string
 		wantCompletionTokens int
 		wantAudioTokens      int
+		wantError            string
 	}{
 		{
 			// 0.3 s of audio: ceil(0.3 * 25) = 8.
@@ -695,6 +696,7 @@ func TestGeminiStreamHandlerWithoutUsageMetadataEstimatesInlineOutput(t *testing
 			},
 			wantCompletionTokens: 8,
 			wantAudioTokens:      8,
+			wantError:            "context deadline exceeded",
 		},
 		{
 			// 1 s of audio in the Gemini API's own mimeType form.
@@ -761,7 +763,12 @@ func TestGeminiStreamHandlerWithoutUsageMetadataEstimatesInlineOutput(t *testing
 			usage, newAPIError := geminiStreamHandler(c, info, resp, func(_ string, _ *dto.GeminiChatResponse) bool {
 				return true
 			})
-			require.Nil(t, newAPIError)
+			if tc.wantError == "" {
+				require.Nil(t, newAPIError)
+			} else {
+				require.NotNil(t, newAPIError)
+				assert.Equal(t, tc.wantError, newAPIError.Error())
+			}
 			require.NotNil(t, usage)
 			assert.Equal(t, tc.wantCompletionTokens, usage.CompletionTokens)
 			assert.Equal(t, usage.PromptTokens+usage.CompletionTokens, usage.TotalTokens)

@@ -12,6 +12,7 @@ import (
 )
 
 func GetChannelErrors(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	channelID, err := strconv.Atoi(c.Param("id"))
 	if err != nil || channelID <= 0 {
 		common.ApiErrorMsg(c, "invalid channel id")
@@ -67,6 +68,7 @@ func UpdateChannelErrorDisplay(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	settings.ShowDetails = false
 	settings.Message = strings.TrimSpace(settings.Message)
 	if err := settings.Validate(); err != nil {
 		common.ApiError(c, err)
@@ -93,6 +95,7 @@ func UpdateChannelErrorDisplay(c *gin.Context) {
 }
 
 func UpdateChannelErrorRecordDisplay(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	channelID, err := strconv.Atoi(c.Param("id"))
 	if err != nil || channelID <= 0 {
 		common.ApiErrorMsg(c, "invalid channel id")

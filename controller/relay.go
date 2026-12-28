@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -77,10 +76,11 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	//originalModel := common.GetContextKeyString(c, constant.ContextKeyOriginalModel)
 
 	var (
-		newAPIError        *types.NewAPIError
-		relayInfo          *relaycommon.RelayInfo
-		ws                 *websocket.Conn
-		errorDisplayPolicy *channelErrorDisplayPolicy
+		newAPIError            *types.NewAPIError
+		relayInfo              *relaycommon.RelayInfo
+		ws                     *websocket.Conn
+		errorDisplayPolicy     *channelErrorDisplayPolicy
+		streamFailurePresented bool
 	)
 
 	if relayFormat == types.RelayFormatOpenAIRealtime {
@@ -98,12 +98,15 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	// hooks receive the request once the client has the whole response and
 	// the request has settled.
 	defer func() {
-		requestplugin.Report(c, relayFormat, relayInfo, ingressRecord, newAPIError)
+		requestplugin.Report(c, relayFormat, relayInfo, ingressRecord, buildClientRelayError(relayFormat, relayInfo, newAPIError, errorDisplayPolicy))
 	}()
 
 	defer func() {
 		if newAPIError != nil {
 			service.RecordRequestPolicyTermination(c, newAPIError)
+			if streamFailurePresented && c.Writer.Written() {
+				return
+			}
 			upstreamURLs := common.UpstreamAddresses(c)
 			publicMessage := service.SanitizeUpstreamErrorMessage(relaycommon.ClientVisibleErrorMessage(relayInfo, newAPIError.MaskSensitiveError(upstreamURLs...)), common.GetContextKeyString(c, constant.ContextKeyChannelKey))
 			logger.LogError(c, common.LogText("relay error: %s", common.LocalLogPreview(publicMessage)))
@@ -212,6 +215,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 	for ; retryParam.GetRetry() <= common.RetryTimes; retryParam.IncreaseRetry() {
 		errorDisplayPolicy = nil
+		streamFailurePresented = false
 		relayInfo.StreamStatus = nil
 		relayInfo.PerformanceBusinessRejection = false
 		relayInfo.PerformanceOutputTokens = 0
@@ -242,12 +246,13 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 		// The request plugins' reply checks read the answer this attempt
 		// writes; without a reply instance nothing changes.
-		if relayFormat == types.RelayFormatOpenAIResponses {
+		if relayFormat != types.RelayFormatOpenAIRealtime {
 			relayInfo.ProjectStreamFailure = func(failure *types.NewAPIError) *types.NewAPIError {
 				service.ResetStatusCode(failure, c.GetString("status_code_mapping"))
 				channelError := types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan())
-				policy := processRelayChannelError(c, *channelError, failure, relayInfo)
-				clientErr := buildClientRelayError(relayFormat, relayInfo, failure, policy)
+				streamFailurePresented = true
+				errorDisplayPolicy = processRelayChannelError(c, *channelError, failure, relayInfo)
+				clientErr := buildClientRelayError(relayFormat, relayInfo, failure, errorDisplayPolicy)
 				clientErr.SetMessage(common.MessageWithRequestId(clientErr.Error(), requestId))
 				return clientErr
 			}
@@ -275,7 +280,15 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		relayInfo.LastError = newAPIError
 
 		decision := service.DecideRelayRetry(c, newAPIError, common.RetryTimes-retryParam.GetRetry())
+		if streamFailurePresented || (relayInfo.IsStream && relayInfo.SendResponseCount > 0) {
+			decision = service.PolicyDecision{Action: "stop", Reason: "response_started", Source: "system"}
+		}
 		service.RecordPolicyFailure(c, channel.Id, newAPIError, decision)
+		// A terminal SSE event was already logged and projected before the
+		// adaptor returned the failure for refund processing.
+		if streamFailurePresented && c.Writer.Written() {
+			break
+		}
 		if shouldProcessRelayChannelError(newAPIError) {
 			errorDisplayPolicy = processRelayChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError, relayInfo)
 		} else if newAPIError.GetErrorType() == types.ErrorTypeNewAPIError {
@@ -307,6 +320,10 @@ func writeRelayStreamError(c *gin.Context, format types.RelayFormat, apiError *t
 		common.SetContextKey(c, constant.ContextKeyResponseStreamStatus, status)
 	}
 	status.MarkFailed(string(apiError.GetErrorCode()), string(apiError.GetErrorType()), apiError.StatusCode)
+	if format == types.RelayFormatOpenAIResponses {
+		_ = helper.WriteResponsesStreamError(c, apiError)
+		return
+	}
 	upstreamURLs := common.UpstreamAddresses(c)
 	if format == types.RelayFormatClaude {
 		_ = helper.ClaudeData(c, dto.ClaudeResponse{Type: "error", Error: apiError.ToClaudeError(upstreamURLs...)})
@@ -446,8 +463,6 @@ func RelayMidjourney(c *gin.Context) {
 			mjErr = relay.RelayMidjourneySubmit(c, relayInfo)
 		}
 	}
-	//err = relayMidjourneySubmit(c, relayMode)
-	log.Println(mjErr)
 	if mjErr != nil {
 		policy.Successful = false
 		statusCode := http.StatusBadRequest
@@ -557,7 +572,7 @@ func RelayTaskFetch(c *gin.Context) {
 		return
 	}
 	if taskErr := relay.RelayTaskFetch(c, relayInfo.RelayMode); taskErr != nil {
-		respondTaskError(c, taskErr)
+		respondTaskError(c, publicTaskError(c, taskErr))
 	}
 }
 
@@ -573,7 +588,7 @@ func RelayTask(c *gin.Context) {
 	// Registered first so that it runs last: the request plugins' report
 	// hooks receive the submission once the client has the response.
 	defer func() {
-		requestplugin.Report(c, types.RelayFormatTask, relayInfo, nil, taskReportError(taskErr))
+		requestplugin.Report(c, types.RelayFormatTask, relayInfo, nil, taskReportError(publicTaskError(c, taskErr)))
 	}()
 	relayInfo, err := relaycommon.GenRelayInfo(c, types.RelayFormatTask, nil, nil)
 	if err != nil {
@@ -696,6 +711,7 @@ func executeTaskSubmissionWith(
 	}
 
 	for ; retryParam.GetRetry() <= common.RetryTimes; retryParam.IncreaseRetry() {
+		c.Set(taskErrorDisplayPolicyKey, nil)
 		relayInfo.RetryIndex = retryParam.GetRetry()
 		relayInfo.RuntimeHeadersOverride = nil
 		relayInfo.UseRuntimeHeadersOverride = false
@@ -757,12 +773,13 @@ func executeTaskSubmissionWith(
 		relayInfo.LastError = taskAPIError
 		decision := decideTaskRetry(c, taskErr, common.RetryTimes-retryParam.GetRetry())
 		service.RecordPolicyFailure(c, channel.Id, taskAPIError, decision)
-		if !taskErr.LocalError {
-			processChannelError(c,
+		if isUpstreamTaskError(taskErr) {
+			display := processRelayChannelError(c,
 				*types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey,
 					common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()),
 				taskAPIError,
 				relayInfo)
+			c.Set(taskErrorDisplayPolicyKey, display)
 		} else if requestplugin.Stopped(taskErr) {
 			// A request plugin stopped the attempt; its error log shows what
 			// the plugins did.
@@ -893,6 +910,9 @@ func executeTaskSubmissionWith(
 		return nil, taskErr
 	}
 	durable = true
+	if task.Status == model.TaskStatusFailure {
+		service.RecordTaskUpstreamFailure(c, task)
+	}
 	requestplugin.TaskCreated(c)
 	if immediateTerminal {
 		// Reported once settled, whatever the settlement did.
@@ -967,7 +987,7 @@ func presentTaskSubmission(c *gin.Context, outcome *taskSubmissionOutcome) {
 	if pinnedValue, exists := c.Get(pluginruntime.ContextKeyPinnedEndpoint); exists {
 		if pinned, ok := pinnedValue.(pluginruntime.PinnedEndpoint); ok && pinned.Protocol == "openai_video" && pinned.Operation.Name == "create" {
 			diagnostics.present(outcome.Task, "openai_video_create")
-			c.JSON(http.StatusOK, outcome.Task.ToOpenAIVideo())
+			c.JSON(http.StatusOK, service.PublicOpenAIVideoTask(outcome.Task))
 			return
 		}
 	}
@@ -993,18 +1013,44 @@ func respondTaskSubmissionError(c *gin.Context, taskErr *taskdto.TaskError) {
 	if c.Writer.Written() {
 		return
 	}
+	taskErr = publicTaskError(c, taskErr)
 	if middleware.RespondTaskPluginError(c, taskErr) {
 		return
 	}
 	respondTaskError(c, taskErr)
 }
 
-// respondTaskError 统一输出 Task 错误响应（含 429 限流提示改写）
+// respondTaskError writes the already projected task error.
 func respondTaskError(c *gin.Context, taskErr *taskdto.TaskError) {
-	if taskErr.StatusCode == http.StatusTooManyRequests {
-		taskErr.Message = i18n.T(c, i18n.MsgRelayGroupUpstreamSaturated)
-	}
 	c.JSON(taskErr.StatusCode, taskErr)
+}
+
+const taskErrorDisplayPolicyKey = "task_upstream_error_display_policy"
+
+func isUpstreamTaskError(taskErr *taskdto.TaskError) bool {
+	if taskErr == nil || taskErr.LocalError {
+		return false
+	}
+	switch types.ErrorCode(taskErr.Code) {
+	case types.ErrorCodeInsufficientUserQuota, types.ErrorCodePreConsumeTokenQuotaFailed, types.ErrorCodeModelPriceError:
+		return false
+	default:
+		return true
+	}
+}
+
+// publicTaskError is applied after retry, channel health and billing decisions.
+func publicTaskError(c *gin.Context, taskErr *taskdto.TaskError) *taskdto.TaskError {
+	if !isUpstreamTaskError(taskErr) {
+		return taskErr
+	}
+	policy, _ := common.GetContextKeyType[*service.ChannelErrorDisplayPolicy](c, taskErrorDisplayPolicyKey)
+	err := policy.ClientError(types.RelayFormatOpenAI, taskSubmissionAPIError(taskErr))
+	return &taskdto.TaskError{
+		Code:       string(err.GetErrorCode()),
+		Message:    err.Error(),
+		StatusCode: err.StatusCode,
+	}
 }
 
 // taskSubmissionAPIError adapts a task error for the shared relay error paths.

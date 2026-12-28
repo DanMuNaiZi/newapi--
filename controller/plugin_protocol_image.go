@@ -57,7 +57,7 @@ func serveTaskPluginImageProtocol(c *gin.Context, pinned pluginruntime.PinnedEnd
 				common.SysError(fmt.Sprintf("canvas generation %s could not finalize: %v", canvasBilling.Key.RequestId, err))
 			}
 		}
-		requestplugin.Report(c, types.RelayFormatTask, relayInfo, nil, taskReportError(taskErr))
+		requestplugin.Report(c, types.RelayFormatTask, relayInfo, nil, taskReportError(publicTaskError(c, taskErr)))
 	}()
 	// DashScope bills the images as soon as it accepts the upstream call. A
 	// client that gives up while the submission is in flight must not cancel
@@ -134,13 +134,7 @@ func serveTaskPluginImageProtocol(c *gin.Context, pinned pluginruntime.PinnedEnd
 		}
 	}
 	if task.Status == model.TaskStatusFailure {
-		reason := service.SanitizeTaskFailureReason(task)
-		if reason == "" {
-			reason = "image generation failed"
-		}
-		// The fail reason comes from the upstream, so mask the channel address in it.
-		taskErr = service.TaskErrorWrapper(errors.New(reason), "image_generation_failed", http.StatusBadRequest, common.UpstreamAddresses(c)...)
-		taskErr.LocalError = true
+		taskErr = service.TaskErrorWrapperLocal(errors.New(service.PublicTaskFailureMessage(task)), "image_generation_failed", http.StatusBadRequest)
 		respondTaskPluginImageError(c, taskErr)
 		return
 	}
@@ -273,27 +267,16 @@ func taskPluginImageResponseFormat(request pluginruntime.ProtocolRequestContext)
 	return ""
 }
 
-// respondTaskPluginImageError writes an OpenAI error envelope for the Images
-// API. DashScope failure bodies arrive as JSON {code, message}; their message
-// is surfaced so a client sees the vendor reason instead of raw JSON.
+// respondTaskPluginImageError writes an OpenAI error envelope for the Images API.
 func respondTaskPluginImageError(c *gin.Context, taskErr *dto.TaskError) {
 	service.RecordRequestPolicyTermination(c, taskSubmissionAPIError(taskErr))
+	taskErr = publicTaskError(c, taskErr)
 	status := http.StatusInternalServerError
 	if taskErr.StatusCode >= 400 && taskErr.StatusCode <= 599 {
 		status = taskErr.StatusCode
 	}
 	code := taskErr.Code
 	message := taskErr.Message
-	var upstream struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	}
-	if common.UnmarshalJsonStr(message, &upstream) == nil && strings.TrimSpace(upstream.Message) != "" {
-		message = upstream.Message
-		if strings.TrimSpace(upstream.Code) != "" {
-			code = upstream.Code
-		}
-	}
 	errorType := "new_api_error"
 	if status < http.StatusInternalServerError {
 		errorType = "invalid_request_error"

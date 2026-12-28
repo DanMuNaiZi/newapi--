@@ -318,6 +318,8 @@ func TestDoubaoRelayedImageStreamSettlement(t *testing.T) {
 
 	const image = `data: {"type":"image_generation.partial_succeeded","model":"` + seedream + `","created":1,"image_index":0,"url":"https://cdn.example/0.png","size":"2048x2048"}` + "\n\n"
 	const completed = `data: {"type":"image_generation.completed","model":"` + seedream + `","created":1,"usage":{"generated_images":1,"output_tokens":16384,"total_tokens":16384}}` + "\n\n"
+	const unreadable = `data: {"type": "private error: https://provider.invalid/maintenance"` + "\n\n"
+	safeError := `event: error` + "\n" + `data: {"error":{"code":"upstream_service_unavailable","message":"` + service.GenericUpstreamErrorMessage() + `"}}` + "\n\n"
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Prompt string `json:"prompt"`
@@ -335,7 +337,7 @@ func TestDoubaoRelayedImageStreamSettlement(t *testing.T) {
 			write(image)
 			panic(http.ErrAbortHandler)
 		case "unreadable":
-			write("data: {\"type\":\n\n")
+			write(unreadable)
 			write(image)
 		case "stalled":
 			// Keep-alives for longer than the one-second deadline, then a
@@ -367,7 +369,7 @@ func TestDoubaoRelayedImageStreamSettlement(t *testing.T) {
 	}{
 		{"finished", image, 10_000},
 		{"broken", image, 30_000},
-		{"unreadable", "data: {\"type\":\n\n", 30_000},
+		{"unreadable", safeError, 30_000},
 		{"stalled", image, 30_000},
 		// Ark finished these streams, then the host could not reserve the
 		// billed images or store the task.
@@ -406,6 +408,7 @@ func TestDoubaoRelayedImageStreamSettlement(t *testing.T) {
 			assert.Equal(t, []string{"reserve", "settle"}, billing.events, "a relayed stream is never refunded")
 			assert.True(t, strings.HasPrefix(recorder.Body.String(), tc.firstFrame), recorder.Body.String())
 			relayed := recorder.Body.String()
+			assert.NotContains(t, relayed, "provider.invalid/maintenance")
 			if tc.prompt == "insert_fails" {
 				require.NotNil(t, taskErr)
 				assert.Equal(t, "task_insert_failed", taskErr.Code)

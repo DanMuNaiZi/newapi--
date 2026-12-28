@@ -25,6 +25,7 @@ import (
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relay/requestplugin"
+	kittypes "github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/types"
@@ -678,14 +679,22 @@ func tryRealtimeFetch(task *model.Task, isOpenAIVideoAPI bool) []byte {
 	}
 
 	// 非 OpenAI Video API: 构建自定义格式响应
-	format := detectVideoFormat(body)
+	format := "mp4"
+	resultURL := ""
+	var publicError any
+	if task.Status == model.TaskStatusFailure {
+		publicError = map[string]string{"code": string(kittypes.ErrorCodeUpstreamServiceUnavailable), "message": service.PublicTaskFailureMessage(task)}
+	} else {
+		format = detectVideoFormat(body)
+		resultURL = task.GetResultURL()
+	}
 	out := map[string]any{
-		"error":    nil,
+		"error":    publicError,
 		"format":   format,
 		"metadata": nil,
 		"status":   mapTaskStatusToSimple(task.Status),
 		"task_id":  task.TaskID,
-		"url":      task.GetResultURL(),
+		"url":      resultURL,
 	}
 	respBody, _ := common.Marshal(dto.TaskResponse[any]{
 		Code: "success",
@@ -734,14 +743,19 @@ func mapTaskStatusToSimple(status model.TaskStatus) string {
 }
 
 func TaskModel2Dto(task *model.Task) *dto.TaskDto {
+	return TaskModel2DtoWithFailureMessage(task, service.PublicTaskFailureMessage(task))
+}
+
+// TaskModel2DtoWithFailureMessage builds a task DTO using the message already
+// selected by the caller's authorized, potentially batched projection.
+func TaskModel2DtoWithFailureMessage(task *model.Task, failureMessage string) *dto.TaskDto {
 	properties := task.Properties
 	properties.UpstreamModelName = ""
 	resultURL := task.GetResultURL()
 	data := task.Data
 	if task.Status == model.TaskStatusFailure {
 		resultURL = ""
-		// Only the sanitized failure reason is public; provider error bodies can
-		// contain channel credentials and mapped model names.
+		// A failed task has no result, and its snapshot may contain diagnostics.
 		data = nil
 	}
 	return &dto.TaskDto{
@@ -756,7 +770,7 @@ func TaskModel2Dto(task *model.Task) *dto.TaskDto {
 		Quota:      task.Quota,
 		Action:     constant.NormalizeTaskAction(task.Action),
 		Status:     string(task.Status),
-		FailReason: service.SanitizeTaskFailureReason(task),
+		FailReason: failureMessage,
 		ResultURL:  resultURL,
 		SubmitTime: task.SubmitTime,
 		StartTime:  task.StartTime,

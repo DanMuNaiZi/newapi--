@@ -807,3 +807,74 @@ func TestRecoveredChannelUsageSeparateDatabaseMatrix(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskFailureDisplayDatabaseMatrix(t *testing.T) {
+	previousDB := model.DB
+	t.Cleanup(func() { model.DB = previousDB })
+	for _, tc := range []struct{ name, env string }{{"sqlite", ""}, {"mysql", "AUDIT_MYSQL_DSN"}, {"postgres", "AUDIT_POSTGRES_DSN"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			dsn := os.Getenv(tc.env)
+			if tc.env != "" && dsn == "" {
+				t.Skip(tc.env + " is not configured")
+			}
+			db, _ := newAuditTestDatabase(t, tc.name, dsn)
+			model.DB = db
+			versionQuery := "SELECT version()"
+			if tc.name == "sqlite" {
+				versionQuery = "SELECT sqlite_version()"
+			}
+			var version string
+			require.NoError(t, db.Raw(versionQuery).Scan(&version).Error)
+			t.Logf("database version: %s", version)
+			require.NoError(t, db.AutoMigrate(&model.Task{}, &model.Channel{}, &model.ChannelErrorRecord{}))
+
+			const channelMessage = "Please retry later."
+			const approved = "Image generation is temporarily unavailable."
+			const diagnostic = `{"error":{"code":"maintenance","message":"maintenance notice: https://provider.invalid/support token=never-in-logs","detail":"private-response-body"}}`
+			channel := &model.Channel{Type: 1, Name: "failure display fixture", Status: common.ChannelStatusEnabled}
+			channel.SetOtherSettings(relaydto.ChannelOtherSettings{UpstreamErrorDisplay: &relaydto.UpstreamErrorDisplaySettings{
+				Message: channelMessage, StatusCode: http.StatusBadGateway,
+			}})
+			require.NoError(t, db.Create(channel).Error)
+			task := &model.Task{TaskID: "task_failure_display", ChannelId: channel.Id, UserId: 123, Status: model.TaskStatusFailure,
+				Properties: model.Properties{OriginModelName: "example-model"}, FailReason: diagnostic}
+			require.NoError(t, db.Create(task).Error)
+			mismatch := *task
+			mismatch.ID = 0
+			mismatch.TaskID = "task_another_failure"
+			mismatch.FailReason = `{"error":{"code":"denied","message":"another provider diagnostic"}}`
+			require.NoError(t, db.Create(&mismatch).Error)
+
+			service.RecordTaskUpstreamFailure(t.Context(), task)
+			records, _, err := model.GetChannelErrorRecords(model.ChannelErrorRecordQuery{ChannelID: channel.Id})
+			require.NoError(t, err)
+			require.Len(t, records, 1)
+			assert.Contains(t, records[0].SampleMessage, "maintenance notice")
+			assert.NotContains(t, records[0].SampleMessage, "never-in-logs")
+			assert.NotContains(t, records[0].SampleMessage, "private-response-body")
+			assert.Equal(t, channelMessage, service.PublicTaskFailureMessage(task))
+
+			_, err = model.UpdateChannelErrorDisplayRule(channel.Id, records[0].ID, relaydto.ChannelErrorDisplayRule{
+				Mode: relaydto.ChannelErrorDisplayModeCustom, Message: approved, StatusCode: http.StatusBadGateway,
+			})
+			require.NoError(t, err)
+			persisted := model.TaskGetAllUserTask(task.UserId, 0, 10, model.SyncTaskQueryParams{})
+			require.Len(t, persisted, 2)
+			items := tasksToDto(persisted, false, common.RoleCommonUser)
+			assert.Equal(t, channelMessage, items[0].FailReason)
+			assert.Equal(t, approved, items[1].FailReason)
+			assert.Zero(t, items[1].ChannelId)
+
+			records, _, err = model.GetChannelErrorRecords(model.ChannelErrorRecordQuery{ChannelID: channel.Id})
+			require.NoError(t, err)
+			require.Len(t, records, 1)
+			assert.EqualValues(t, 1, records[0].OccurrenceCount, "viewing a task must not record a new error")
+
+			// Historic original rules must fall back even where their stored
+			// value bypassed the current rule validator.
+			require.NoError(t, db.Model(&model.ChannelErrorRecord{}).Where("id = ?", records[0].ID).
+				Update("display_mode", relaydto.ChannelErrorDisplayModeOriginal).Error)
+			assert.Equal(t, channelMessage, service.PublicTaskFailureMessage(task))
+		})
+	}
+}

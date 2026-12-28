@@ -62,7 +62,7 @@ func (record *ChannelErrorRecord) TableName() string {
 	return "channel_error_records"
 }
 
-func UpsertChannelErrorRecord(input ChannelErrorRecordInput) (*ChannelErrorRecord, error) {
+func (input ChannelErrorRecordInput) ErrorSignature() string {
 	normalizedMessage := common.NormalizeChannelErrorMessage(input.SampleMessage)
 	signatureSource := strings.Join([]string{
 		strconv.Itoa(input.ChannelID),
@@ -74,7 +74,11 @@ func UpsertChannelErrorRecord(input ChannelErrorRecordInput) (*ChannelErrorRecor
 		normalizedMessage,
 	}, "\x00")
 	signatureBytes := sha256.Sum256([]byte(signatureSource))
-	signature := hex.EncodeToString(signatureBytes[:])
+	return hex.EncodeToString(signatureBytes[:])
+}
+
+func UpsertChannelErrorRecord(input ChannelErrorRecordInput) (*ChannelErrorRecord, error) {
+	signature := input.ErrorSignature()
 	now := common.GetTimestamp()
 	record := &ChannelErrorRecord{
 		ChannelID:          input.ChannelID,
@@ -111,6 +115,14 @@ func UpsertChannelErrorRecord(input ChannelErrorRecordInput) (*ChannelErrorRecor
 		return nil, err
 	}
 	return record, nil
+}
+
+// ChannelErrorDisplayRules loads only the configured presentation fields.
+func ChannelErrorDisplayRules(signatures []string) ([]ChannelErrorRecord, error) {
+	var records []ChannelErrorRecord
+	err := DB.Select("signature", "display_mode", "display_status_code", "display_message").
+		Where("signature IN ?", signatures).Find(&records).Error
+	return records, err
 }
 
 func GetChannelErrorRecords(query ChannelErrorRecordQuery) ([]ChannelErrorRecord, int64, error) {

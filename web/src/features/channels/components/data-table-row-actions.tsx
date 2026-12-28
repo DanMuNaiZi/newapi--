@@ -90,7 +90,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
 
   const isEnabled = isChannelEnabled(channel)
   const isMultiKey = isMultiKeyChannel(channel)
-  const { canWrite, canOperate, canEditSensitive } =
+  const { canWrite, canOperate, canEditSensitive, canReadErrorRecords } =
     useChannelManagementAccess()
 
   const handleEdit = () => {
@@ -303,12 +303,14 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
             </DropdownMenuItem>
           )}
 
-          <DropdownMenuItem onClick={handleViewErrors}>
-            {t('Error Records')}
-            <DropdownMenuShortcut>
-              <FileWarning size={16} />
-            </DropdownMenuShortcut>
-          </DropdownMenuItem>
+          {canReadErrorRecords && (
+            <DropdownMenuItem onClick={handleViewErrors}>
+              {t('Error Records')}
+              <DropdownMenuShortcut>
+                <FileWarning size={16} />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+          )}
 
           <DropdownMenuItem onClick={handleViewUsage}>
             {t('Usage report')}

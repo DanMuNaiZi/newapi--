@@ -34,7 +34,7 @@ import { UpstreamUpdateDialog } from './dialogs/upstream-update-dialog'
 import { ChannelMutateDrawer } from './drawers/channel-mutate-drawer'
 
 export function ChannelsDialogs() {
-  const { canWrite, canOperate, canEditSensitive } =
+  const { canWrite, canOperate, canEditSensitive, canReadErrorRecords } =
     useChannelManagementAccess()
   const { open, setOpen, currentRow, upstream } = useChannels()
 
@@ -71,10 +71,12 @@ export function ChannelsDialogs() {
         onOpenChange={(v) => !v && setOpen(null)}
       />
 
-      <ChannelErrorRecordsDialog
-        open={open === 'channel-errors'}
-        onOpenChange={(v) => !v && setOpen(null)}
-      />
+      {canReadErrorRecords && open === 'channel-errors' && (
+        <ChannelErrorRecordsDialog
+          open
+          onOpenChange={(v) => !v && setOpen(null)}
+        />
+      )}
 
       <ChannelUsageSummaryDialog
         open={open === 'channel-usage-summary'}

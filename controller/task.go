@@ -19,7 +19,6 @@ import (
 	relaychannel "github.com/QuantumNous/new-api/relay/channel"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
-	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 )
@@ -51,16 +50,12 @@ func GetTask(c *gin.Context) {
 	if createdAt == 0 {
 		createdAt = task.SubmitTime
 	}
-	failReason := service.SanitizeTaskFailureReason(task)
-	if task.Status == model.TaskStatusSuccess && taskFailReasonIsLegacyResultURL(task.FailReason) {
-		failReason = ""
-	}
 	c.JSON(http.StatusOK, gin.H{
 		"task_id":     task.TaskID,
 		"platform":    task.Platform,
 		"status":      task.Status,
 		"progress":    task.Progress,
-		"fail_reason": failReason,
+		"fail_reason": service.PublicTaskFailureMessage(task),
 		"created_at":  createdAt,
 		"finished_at": task.FinishTime,
 	})
@@ -422,7 +417,8 @@ func GetAllTask(c *gin.Context) {
 	queryParams := model.SyncTaskQueryParams{Platform: constant.TaskPlatform(c.Query("platform")), TaskID: c.Query("task_id"), Status: c.Query("status"), Action: c.Query("action"), StartTimestamp: startTimestamp, EndTimestamp: endTimestamp, ChannelID: c.Query("channel_id")}
 	items := model.TaskGetAllTasks(pageInfo.GetStartIdx(), pageInfo.GetPageSize(), queryParams)
 	pageInfo.SetTotal(int(model.TaskCountAllTasks(queryParams)))
-	pageInfo.SetItems(tasksToDto(items, true, c.GetInt("role"), authz.Can(c.GetInt("id"), c.GetInt("role"), authz.UsageLogActualModelView)))
+	c.Header("Cache-Control", "private, no-store")
+	pageInfo.SetItems(tasksToDto(items, true, c.GetInt("role"), logDetailPermissions(c)))
 	common.ApiSuccess(c, pageInfo)
 }
 
@@ -438,7 +434,7 @@ func GetUserTask(c *gin.Context) {
 	common.ApiSuccess(c, pageInfo)
 }
 
-func tasksToDto(tasks []*model.Task, fillUser bool, viewerRole int, actualModelAccess ...bool) []*dto.TaskDto {
+func tasksToDto(tasks []*model.Task, fillUser bool, viewerRole int, permissions ...model.LogDetailPermissions) []*dto.TaskDto {
 	var userIDMap map[int]*model.UserBase
 	if fillUser {
 		userIDMap = make(map[int]*model.UserBase)
@@ -452,24 +448,35 @@ func tasksToDto(tasks []*model.Task, fillUser bool, viewerRole int, actualModelA
 			}
 		}
 	}
+	var access model.LogDetailPermissions
+	if viewerRole >= common.RoleAuthorizedAdmin && len(permissions) > 0 {
+		access = permissions[0]
+	}
+	failureMessages := service.TaskFailureMessages(tasks)
 	result := make([]*dto.TaskDto, len(tasks))
 	for i, task := range tasks {
-		item := relay.TaskModel2Dto(task)
+		reason := failureMessages[task]
+		if access.UpstreamError {
+			if diagnostic := service.TaskFailureDiagnostic(task); diagnostic != "" {
+				reason = diagnostic
+			}
+		}
+		item := relay.TaskModel2DtoWithFailureMessage(task, reason)
+		if viewerRole < common.RoleAuthorizedAdmin {
+			item.ChannelId = 0
+		}
 		if fillUser {
 			if user, ok := userIDMap[task.UserId]; ok {
 				item.Username = user.Username
 			}
 		}
-		if viewerRole >= common.RoleAuthorizedAdmin && len(actualModelAccess) > 0 && actualModelAccess[0] {
+		if access.ActualModel {
 			item.Properties = task.Properties
 		}
 		item.LegacyVideoAvailable = legacyVideoAvailable(task)
 		item.ResultDiscarded = task.PrivateData.ResultDiscarded
 		if task.Status == model.TaskStatusSuccess {
 			item.ResultURL = ""
-			if taskFailReasonIsLegacyResultURL(task.FailReason) {
-				item.FailReason = ""
-			}
 		}
 		if viewerRole >= common.RoleAdminUser {
 			adminInfo := &dto.TaskAdminInfo{}
@@ -516,11 +523,4 @@ func tasksToDto(tasks []*model.Task, fillUser bool, viewerRole int, actualModelA
 		result[i] = item
 	}
 	return result
-}
-
-func taskFailReasonIsLegacyResultURL(value string) bool {
-	value = strings.TrimSpace(value)
-	return len(value) >= len("https://") && strings.EqualFold(value[:len("https://")], "https://") ||
-		len(value) >= len("http://") && strings.EqualFold(value[:len("http://")], "http://") ||
-		len(value) >= len("data:") && strings.EqualFold(value[:len("data:")], "data:")
 }
