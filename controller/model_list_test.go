@@ -12,9 +12,11 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	perfmetrics "github.com/QuantumNous/new-api/pkg/perf_metrics"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
@@ -500,6 +502,174 @@ func TestListModelsIncludesTieredBillingModel(t *testing.T) {
 	require.True(t, ok)
 	require.Empty(t, missingExprPricing.BillingMode)
 	require.Empty(t, missingExprPricing.BillingExpr)
+}
+
+func TestListModelsIncludesPricedTaskPluginModel(t *testing.T) {
+	withSelfUseModeDisabled(t)
+	withTieredBillingConfig(t, map[string]string{}, map[string]string{})
+	pluginPrices, err := common.Marshal(map[string]string{
+		"muse-list-test::muse-video": `tier("720p", u("seconds") * 0.1)`,
+	})
+	require.NoError(t, err)
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		billing_setting.PluginBillingExprOption: string(pluginPrices),
+	}))
+	db := setupModelListControllerTestDB(t)
+	require.NoError(t, db.Create(&model.User{
+		Id:       1004,
+		Username: "task-plugin-model-list-user",
+		Password: "password",
+		Group:    "default",
+		Status:   common.UserStatusEnabled,
+	}).Error)
+	require.NoError(t, db.Create(&[]model.Ability{
+		{Group: "default", Model: "muse-video", ChannelId: 1, Enabled: true},
+		{Group: "default", Model: "muse-video-unpriced", ChannelId: 1, Enabled: true},
+	}).Error)
+
+	originalRegistry := jsplugin.DefaultRegistry
+	registry := jsplugin.NewRegistry()
+	_, err = registry.Register(`
+export const meta = {
+	apiVersion: 1,
+	key: "muse-list-test",
+	name: "Muse List Test",
+	version: "1.0.0",
+	author: {name: "Test"},
+	fetchMode: "per_task",
+	models: ["muse-video", "muse-video-unpriced"],
+	usageSchema: {seconds: {type: "number", unit: "second"}}
+};
+export function buildSubmitRequest() { return {}; }
+export function parseSubmitResponse() { return {}; }
+export function buildQueryRequest() { return {}; }
+export function parseTaskResult() { return {}; }
+`, jsplugin.Options{})
+	require.NoError(t, err)
+	jsplugin.DefaultRegistry = registry
+	t.Cleanup(func() {
+		jsplugin.DefaultRegistry = originalRegistry
+	})
+
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	ctx.Set("id", 1004)
+
+	ListModels(ctx, constant.ChannelTypeOpenAI)
+
+	ids := decodeListModelsResponse(t, recorder)
+	require.Contains(t, ids, "muse-video")
+	require.NotContains(t, ids, "muse-video-unpriced")
+}
+
+func TestCanvasCatalogUsesModelScopedTaskPluginProtocols(t *testing.T) {
+	plugin, found := jsplugin.DefaultRegistry.Generation().Get("muse")
+	require.True(t, found)
+
+	require.True(t, catalogPluginHasProtocol(plugin, "openai_image", "muse-image"))
+	require.False(t, catalogPluginHasProtocol(plugin, "openai_video", "muse-image"))
+	require.True(t, catalogPluginHasProtocol(plugin, "openai_video", "muse-video"))
+	require.False(t, catalogPluginHasProtocol(plugin, "openai_image", "muse-video"))
+	assert.Equal(t, "image", catalogCapability(nil, []*jsplugin.LoadedPlugin{plugin}, "muse-image"))
+	assert.Equal(t, "video", catalogCapability(nil, []*jsplugin.LoadedPlugin{plugin}, "muse-video"))
+}
+
+func TestBuildOpenAIModelAddsTaskPluginVideoEndpoint(t *testing.T) {
+	item := buildOpenAIModel("muse-video", nil)
+	assert.Contains(t, item.SupportedEndpointTypes, constant.EndpointTypeOpenAIVideo)
+	assert.NotContains(t, item.SupportedEndpointTypes, constant.EndpointTypeImageGeneration)
+}
+
+func TestCanvasBoardImageModelsIncludesPricedMuseTaskPlugin(t *testing.T) {
+	withSelfUseModeDisabled(t)
+	originalPluginPrices := billing_setting.GetPluginBillingExprCopy()
+	t.Cleanup(func() {
+		raw, err := common.Marshal(originalPluginPrices)
+		require.NoError(t, err)
+		require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+			billing_setting.PluginBillingExprOption: string(raw),
+		}))
+	})
+	rawPrices, err := common.Marshal(map[string]string{
+		"muse::muse-image": `tier("image", u("image_count") * 0.1)`,
+	})
+	require.NoError(t, err)
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		billing_setting.PluginBillingExprOption: string(rawPrices),
+	}))
+	db := setupModelListControllerTestDB(t)
+	setting := `{"task_plugin_key":"muse"}`
+	channel := &model.Channel{
+		Type:    constant.ChannelTypeTaskPlugin,
+		Status:  common.ChannelStatusEnabled,
+		Name:    "muse-canvas-image",
+		Key:     "muse-key",
+		Models:  "muse-image",
+		Group:   "default",
+		Setting: &setting,
+	}
+	require.NoError(t, channel.Insert())
+	names, err := canvasBoardImageModels([]string{"default"})
+	require.NoError(t, err)
+	assert.Contains(t, names, "muse-image")
+	require.NotNil(t, db)
+}
+
+func TestCanvasCatalogMuseVideoAvailabilityRequiresTaskPriceAndChannel(t *testing.T) {
+	withSelfUseModeDisabled(t)
+	originalPluginPrices := billing_setting.GetPluginBillingExprCopy()
+	t.Cleanup(func() {
+		raw, err := common.Marshal(originalPluginPrices)
+		require.NoError(t, err)
+		require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+			billing_setting.PluginBillingExprOption: string(raw),
+		}))
+	})
+
+	rawPrices, err := common.Marshal(map[string]string{
+		"muse::muse-video": `tier("720p", u("seconds") * 0.1)`,
+	})
+	require.NoError(t, err)
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		billing_setting.PluginBillingExprOption: string(rawPrices),
+	}))
+	db := setupModelListControllerTestDB(t)
+	setting := `{"task_plugin_key":"muse"}`
+	channel := &model.Channel{
+		Type:    constant.ChannelTypeTaskPlugin,
+		Status:  common.ChannelStatusEnabled,
+		Name:    "muse-canvas-video",
+		Key:     "muse-video-key",
+		Models:  "muse-video",
+		Group:   "default",
+		Setting: &setting,
+	}
+	require.NoError(t, channel.Insert())
+
+	plugin, found := jsplugin.DefaultRegistry.Generation().Get("muse")
+	require.True(t, found)
+	assert.Equal(t, "video", catalogCapability([]constant.EndpointType{constant.EndpointTypeOpenAIVideo}, []*jsplugin.LoadedPlugin{plugin}, "muse-video"))
+	assert.Contains(t, buildOpenAIModel("muse-video", nil).SupportedEndpointTypes, constant.EndpointTypeOpenAIVideo)
+
+	available, reason, priceConfigured := catalogAvailability([]string{"default"}, "muse-video", plugin)
+	assert.True(t, available)
+	assert.Empty(t, reason)
+	assert.True(t, priceConfigured)
+
+	missingChannel, missingChannelReason, missingChannelPrice := catalogAvailability([]string{"other"}, "muse-video", plugin)
+	assert.False(t, missingChannel)
+	assert.Equal(t, "missing_task_plugin_channel", missingChannelReason)
+	assert.True(t, missingChannelPrice)
+
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		billing_setting.PluginBillingExprOption: `{}`,
+	}))
+	missingPrice, missingPriceReason, missingPriceConfigured := catalogAvailability([]string{"default"}, "muse-video", plugin)
+	assert.False(t, missingPrice)
+	assert.Equal(t, "missing_plugin_price", missingPriceReason)
+	assert.False(t, missingPriceConfigured)
+	require.NotNil(t, db)
 }
 
 func TestListModelsUsesAdvancedCustomEndpointTypesFromPricingCache(t *testing.T) {

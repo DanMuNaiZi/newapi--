@@ -147,7 +147,14 @@ func channelMatchesFilter(ch *Channel, modelName string, filter dto.ChannelFilte
 			return false
 		}
 	case dto.FilterCanvasImage:
-		return ch.Type == constant.ChannelTypeOpenAI && ch.Status == common.ChannelStatusEnabled && canvasImageChannelSettingsAllow(ch.Setting)
+		if ch.Status != common.ChannelStatusEnabled || !canvasImageChannelSettingsAllow(ch.Setting) {
+			return false
+		}
+		if ch.Type == constant.ChannelTypeOpenAI {
+			return true
+		}
+		return (ch.Type == constant.ChannelTypeTaskPlugin || ch.Type == constant.ChannelTypeNewAPI) &&
+			canvasImageTaskPluginServes(ch.Type, ch.Setting, modelName)
 	default:
 		return true
 	}

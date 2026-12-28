@@ -17,7 +17,6 @@ import (
 	"github.com/QuantumNous/new-api/relay/channel/minimax"
 	"github.com/QuantumNous/new-api/relay/channel/moonshot"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
-	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
@@ -189,7 +188,16 @@ func buildOpenAIModel(modelName string, ownerByModel map[string]string) dto.Open
 	if owner, ok := ownerByModel[modelName]; ok && owner != "" {
 		oaiModel.OwnedBy = owner
 	}
-	oaiModel.SupportedEndpointTypes = model.GetModelSupportEndpointTypes(modelName)
+	endpoints := append([]constant.EndpointType(nil), model.GetModelSupportEndpointTypes(modelName)...)
+	for _, plugin := range jsplugin.DefaultRegistry.Generation().PluginsByModel(modelName) {
+		if catalogPluginHasProtocol(plugin, "openai_video", modelName) && !slices.Contains(endpoints, constant.EndpointTypeOpenAIVideo) {
+			endpoints = append(endpoints, constant.EndpointTypeOpenAIVideo)
+		}
+		if catalogPluginHasProtocol(plugin, "openai_image", modelName) && !slices.Contains(endpoints, constant.EndpointTypeImageGeneration) {
+			endpoints = append(endpoints, constant.EndpointTypeImageGeneration)
+		}
+	}
+	oaiModel.SupportedEndpointTypes = endpoints
 	return oaiModel
 }
 
@@ -267,7 +275,7 @@ func ListModels(c *gin.Context, modelType int) {
 		if !service.TokenAllowsModelName(modelName, tokenModelLimit) {
 			continue
 		}
-		if !acceptUnsetRatioModel && !helper.HasModelBillingConfig(modelName) {
+		if !acceptUnsetRatioModel && !modelHasBillingConfig(modelName) {
 			continue
 		}
 		userModelNames = append(userModelNames, modelName)

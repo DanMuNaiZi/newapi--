@@ -22,7 +22,7 @@ func IssueCanvasGrant(c *gin.Context) {
 		writeCanvasAuthError(c, service.ErrAuthTokenInvalid)
 		return
 	}
-	grant, err := service.IssueCanvasGrant(identity, net.ParseIP(c.ClientIP()), canvasModelHasBillingConfig, func(group string) ([]string, error) {
+	grant, err := service.IssueCanvasGrant(identity, net.ParseIP(c.ClientIP()), modelHasBillingConfig, func(group string) ([]string, error) {
 		return canvasBoardImageModels([]string{group})
 	})
 	if err != nil {

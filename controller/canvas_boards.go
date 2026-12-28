@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	hostdto "github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
+	pluginruntime "github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
@@ -341,13 +343,35 @@ func canvasBoardImageModels(groups []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	candidates := names[:0]
+	taskPluginCandidates := make([]string, 0, len(names))
+	ordinaryCandidates := make([]string, 0, len(names))
 	for _, name := range names {
-		if helper.HasFixedImageBilling(name) {
-			candidates = append(candidates, name)
+		if canvasImageTaskPluginPriceConfigured(name) {
+			taskPluginCandidates = append(taskPluginCandidates, name)
+		} else if helper.HasFixedImageBilling(name) {
+			ordinaryCandidates = append(ordinaryCandidates, name)
 		}
 	}
-	return model.FilterImageGenerationModels(candidates)
+	ordinaryCandidates, err = model.FilterImageGenerationModels(ordinaryCandidates)
+	if err != nil {
+		return nil, err
+	}
+	candidates := append(taskPluginCandidates, ordinaryCandidates...)
+	slices.Sort(candidates)
+	return candidates, nil
+}
+
+// canvasImageTaskPluginPriceConfigured keeps task-plugin image models in the
+// shared canvas catalog when their plugin usage expression can price the
+// request. Task usage expressions are resolved by plugin and cannot be
+// represented by the legacy model price table used by HasFixedImageBilling.
+func canvasImageTaskPluginPriceConfigured(modelName string) bool {
+	for _, plugin := range pluginruntime.DefaultRegistry.Generation().PluginsByModel(modelName) {
+		if catalogPluginHasProtocol(plugin, "openai_image", modelName) && taskPluginPriceConfigured(plugin, modelName) {
+			return true
+		}
+	}
+	return false
 }
 
 // PrepareCanvasBoardImage stages a single idempotent request before routing.
@@ -531,7 +555,13 @@ func RunCanvasBoardImage(c *gin.Context) {
 			}
 		}
 	}()
-	Relay(c, types.RelayFormatOpenAIImage)
+	if _, exists := c.Get(pluginruntime.ContextKeyPinnedEndpoint); exists {
+		RelayTaskPluginEndpoint(c, func(c *gin.Context) {
+			Relay(c, types.RelayFormatOpenAIImage)
+		})
+	} else {
+		Relay(c, types.RelayFormatOpenAIImage)
+	}
 	c.Writer = original
 	if billing.Quote != nil {
 		c.JSON(http.StatusPaymentRequired, gin.H{"error": billing.Quote})

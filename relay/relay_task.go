@@ -370,6 +370,13 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 	//    发起上游请求前补足预扣，余额不足就不发请求。
 	if info.Billing != nil || !info.PriceData.FreeModel {
 		info.ForcePreConsume = true
+		if service.IsCanvasImageTaskPluginBridge(c) {
+			if billing, ok := info.Billing.(*service.CanvasImageBilling); ok && billing.GetPreConsumedQuota() == 0 {
+				if apiErr := billing.Begin(info.PriceData.Quota); apiErr != nil {
+					return nil, service.TaskErrorFromAPIError(apiErr)
+				}
+			}
+		}
 		if apiErr := service.PreConsumeBilling(c, info.PriceData.Quota, info); apiErr != nil {
 			return nil, service.TaskErrorFromAPIError(apiErr)
 		}
@@ -387,6 +394,14 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 		return nil, requestplugin.TaskError(apiErr)
 	}
 
+	if service.IsCanvasImageTaskPluginBridge(c) {
+		if billing, ok := info.Billing.(*service.CanvasImageBilling); ok {
+			if err := billing.MarkSubmitted(); err != nil {
+				return nil, service.TaskErrorWrapperLocal(err, "canvas_generation_submit_failed", http.StatusServiceUnavailable)
+			}
+		}
+	}
+
 	// 9. 发送请求
 	resp, err := adaptor.DoRequest(c, info, requestBody)
 	if err != nil {
@@ -399,6 +414,14 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 	// Any 2xx is a successful submission: task APIs commonly answer 201 Created
 	// or 202 Accepted, and parseSubmitResponse receives the exact status code.
 	if resp.StatusCode/100 != 2 {
+		if service.IsCanvasImageTaskPluginBridge(c) && (resp.StatusCode == http.StatusBadRequest ||
+			resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden ||
+			resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusUnprocessableEntity ||
+			resp.StatusCode == http.StatusTooManyRequests) {
+			if billing, ok := info.Billing.(*service.CanvasImageBilling); ok {
+				billing.MarkProviderDeclined()
+			}
+		}
 		responseBody, _ := io.ReadAll(resp.Body)
 		return nil, service.TaskErrorWrapper(fmt.Errorf("%s", string(responseBody)), "fail_to_fetch_task", resp.StatusCode, common.UpstreamAddresses(c)...)
 	}

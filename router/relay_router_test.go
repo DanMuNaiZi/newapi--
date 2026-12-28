@@ -23,6 +23,7 @@ import (
 	"github.com/QuantumNous/new-api/plugins"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/gin-gonic/gin"
@@ -880,4 +881,103 @@ func TestCanvasBoardGenerationUsesPackageThenExplicitOrdinaryConfirmation(t *tes
 	assert.ErrorIs(t, err, model.ErrCanvasBoardDenied)
 	assert.Equal(t, http.StatusNotFound, send(uuid.NewString(), "").Code)
 	assert.EqualValues(t, 6, providerCalls.Load())
+}
+
+func TestCanvasBoardMuseTaskPluginImageSettlesGeneration(t *testing.T) {
+	runCanvasDatabaseTests(t, exerciseCanvasBoardMuseTaskPluginImageSettlement)
+}
+
+func exerciseCanvasBoardMuseTaskPluginImageSettlement(t *testing.T) {
+	beginCanvasTest(t, &model.Option{}, &model.SystemTask{}, &model.Log{}, &model.Channel{}, &model.Model{}, &model.CanvasBoard{},
+		&model.CanvasBoardMember{}, &model.CanvasBoardGrant{}, &model.CanvasGeneration{}, &model.CanvasBoardSessionApproval{},
+		&model.SubscriptionPlan{}, &model.UserSubscription{}, &model.SubscriptionPreConsumeRecord{}, &model.Task{},
+	)
+	service.InitHttpClient()
+	savedBilling := map[string]string{}
+	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
+		if strings.HasPrefix(key, "billing_setting.") {
+			savedBilling[key] = value
+		}
+		return nil
+	}))
+	t.Cleanup(func() { require.NoError(t, config.GlobalConfig.LoadFromDB(savedBilling)) })
+	prices, err := common.Marshal(map[string]string{
+		"muse::muse-image": `tier("image", u("image_count") * 0.01)`,
+	})
+	require.NoError(t, err)
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		billing_setting.PluginBillingExprOption: string(prices),
+	}))
+	const site = "https://canvas.example.test"
+	const internal = "local-fixture-canvas-secret-1234567890123456"
+	t.Setenv("CANVAS_ORIGIN", site)
+	t.Setenv("CANVAS_INTERNAL_SECRET", internal)
+	owner := model.User{Username: "muse-canvas-owner", AffCode: "muse-canvas-owner", Group: "default", Role: common.RoleRootUser, Status: common.UserStatusEnabled, AuthVersion: 1}
+	actor := model.User{Username: "muse-canvas-editor", AffCode: "muse-canvas-editor", Group: "default", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, AuthVersion: 1, Quota: 999_999, Setting: `{"billing_preference":"wallet_first"}`}
+	require.NoError(t, model.DB.Create(&owner).Error)
+	require.NoError(t, model.DB.Create(&actor).Error)
+	token := model.Token{UserId: actor.Id, Name: "muse-canvas-editor", Key: "musecanvaspluginfixturetoken", Status: common.TokenStatusExhausted, ExpiredTime: -1}
+	require.NoError(t, model.DB.Create(&token).Error)
+	boardResult, err := model.ApplyCanvasBoardAction(owner.Id, true, model.CanvasBoardAction{Action: "create", SourceProjectId: "muse-board-source", Title: "Muse"})
+	require.NoError(t, err)
+	board := boardResult.(model.CanvasBoardView)
+	_, err = model.ApplyCanvasBoardAction(owner.Id, true, model.CanvasBoardAction{Action: "activate", Id: board.Id})
+	require.NoError(t, err)
+	_, err = model.ApplyCanvasBoardAction(owner.Id, true, model.CanvasBoardAction{Action: "member.put", Id: board.Id, SubjectKind: "group", Subject: "default", Role: "editor"})
+	require.NoError(t, err)
+	_, err = model.ApplyCanvasBoardAction(owner.Id, true, model.CanvasBoardAction{Action: "grant.put", Id: board.Id, UserId: actor.Id, Limit: 5000, ExpiresAt: time.Now().Unix() + 3600})
+	require.NoError(t, err)
+	_, err = model.ApplyCanvasBoardAction(owner.Id, true, model.CanvasBoardAction{Action: "billing.set", Id: board.Id, Enabled: common.GetPointer(true)})
+	require.NoError(t, err)
+	plan := model.SubscriptionPlan{Title: "Muse canvas package", UsageType: model.SubscriptionTypeCanvas, DurationUnit: "month", DurationValue: 1, TotalAmount: 20_000}
+	require.NoError(t, model.DB.Create(&plan).Error)
+	require.NoError(t, model.DB.Transaction(func(tx *gorm.DB) error {
+		_, err := model.CreateUserSubscriptionFromPlanTx(tx, actor.Id, &plan, "admin")
+		return err
+	}))
+	var providerCalls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		providerCalls.Add(1)
+		assert.Equal(t, "/v1/images/generations", r.URL.Path)
+		var request map[string]any
+		require.NoError(t, common.DecodeJson(r.Body, &request))
+		assert.Equal(t, "muse-image", request["model"])
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"url":"https://images.example.test/muse.png"}],"created":1710000000}`))
+	}))
+	t.Cleanup(upstream.Close)
+	setting := `{"task_plugin_key":"muse"}`
+	channel := model.Channel{
+		Name: "muse-canvas-plugin", Type: constant.ChannelTypeTaskPlugin, Key: "muse-upstream-key",
+		Status: common.ChannelStatusEnabled, Group: "default", Models: "muse-image",
+		BaseURL: &upstream.URL, Setting: &setting,
+	}
+	require.NoError(t, channel.Insert())
+	engine := gin.New()
+	engine.Use(middleware.RequestId())
+	SetApiRouter(engine)
+	grant := issueCanvasBoardGrant(t, engine, actor.Id)
+	modelsRequest := httptest.NewRequest(http.MethodGet, "/api/canvas/internal/boards/"+board.Id+"/models", nil)
+	modelsRequest.Header.Set("Authorization", "Bearer "+grant)
+	modelsRequest.Header.Set("X-Canvas-Internal-Secret", internal)
+	modelsResponse := httptest.NewRecorder()
+	engine.ServeHTTP(modelsResponse, modelsRequest)
+	require.Equal(t, http.StatusOK, modelsResponse.Code, modelsResponse.Body.String())
+	assert.Contains(t, modelsResponse.Body.String(), `"id":"muse-image"`)
+	requestID := uuid.NewString()
+	request := httptest.NewRequest(http.MethodPost, "/api/canvas/internal/boards/"+board.Id+"/images/generations", strings.NewReader(`{"model":"muse-image","prompt":"a cat"}`))
+	request.Header.Set("Authorization", "Bearer "+grant)
+	request.Header.Set("X-Canvas-Internal-Secret", internal)
+	request.Header.Set("Idempotency-Key", requestID)
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(response, request)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	assert.Contains(t, response.Body.String(), "muse.png")
+	assert.EqualValues(t, 1, providerCalls.Load())
+	row, err := model.CanvasGenerationByKey(model.DB, model.CanvasGeneration{BoardId: board.Id, ActorId: actor.Id, RequestId: requestID}, false)
+	require.NoError(t, err)
+	assert.Equal(t, model.CanvasGenerationSettled, row.Status)
+	assert.EqualValues(t, 5000, row.Quota)
+	assert.Contains(t, string(row.Result), "muse.png")
 }

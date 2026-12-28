@@ -10,6 +10,8 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
+	"github.com/QuantumNous/new-api/pkg/jsplugin"
+	kitdto "github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/samber/lo"
@@ -55,12 +57,15 @@ func CanvasImageModelNames(groups []string) ([]string, error) {
 	if len(groups) == 0 {
 		return nil, nil
 	}
-	channels := DB.Model(&Channel{}).Select("id", "setting").Where("type = ? AND status = ?", constant.ChannelTypeOpenAI, common.ChannelStatusEnabled)
+	channels := DB.Model(&Channel{}).
+		Select("id", "type", "setting").
+		Where("type IN ? AND status = ?", []int{constant.ChannelTypeOpenAI, constant.ChannelTypeTaskPlugin, constant.ChannelTypeNewAPI}, common.ChannelStatusEnabled)
 	var candidates []struct {
-		Model   string
-		Setting *string
+		Model       string
+		ChannelType int
+		Setting     *string
 	}
-	if err := DB.Model(&Ability{}).Select("model, canvas_channel.setting").
+	if err := DB.Model(&Ability{}).Select("model, canvas_channel.type AS channel_type, canvas_channel.setting").
 		Joins("JOIN (?) AS canvas_channel ON canvas_channel.id = channel_id", channels).
 		Where(commonGroupCol+" IN ? AND enabled = ?", groups, true).Scan(&candidates).Error; err != nil {
 		return nil, err
@@ -68,13 +73,42 @@ func CanvasImageModelNames(groups []string) ([]string, error) {
 	seen := make(map[string]struct{}, len(candidates))
 	names := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
-		if _, exists := seen[candidate.Model]; !exists && canvasImageChannelSettingsAllow(candidate.Setting) {
-			seen[candidate.Model] = struct{}{}
-			names = append(names, candidate.Model)
+		if _, exists := seen[candidate.Model]; exists || !canvasImageChannelSettingsAllow(candidate.Setting) {
+			continue
 		}
+		if candidate.ChannelType != constant.ChannelTypeOpenAI && !canvasImageTaskPluginServes(candidate.ChannelType, candidate.Setting, candidate.Model) {
+			continue
+		}
+		seen[candidate.Model] = struct{}{}
+		names = append(names, candidate.Model)
 	}
 	slices.Sort(names)
 	return names, nil
+}
+
+func canvasImageTaskPluginServes(channelType int, raw *string, modelName string) bool {
+	if raw == nil || *raw == "" {
+		return false
+	}
+	var settings kitdto.ChannelSettings
+	if common.UnmarshalJsonStr(*raw, &settings) != nil {
+		return false
+	}
+	for _, key := range settings.TaskPluginBindings() {
+		plugin, ok := jsplugin.DefaultRegistry.Get(key)
+		if !ok || plugin == nil {
+			continue
+		}
+		for _, claim := range plugin.Meta.Protocols {
+			if claim.Name != "openai_image" || len(claim.Models) > 0 && !slices.Contains(claim.Models, modelName) {
+				continue
+			}
+			if channelType == constant.ChannelTypeTaskPlugin || channelType == constant.ChannelTypeNewAPI {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // IsModelConfiguredForGroups checks enabled and disabled channel abilities for

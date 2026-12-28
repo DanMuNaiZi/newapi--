@@ -58,16 +58,16 @@ func ListCanvasModelCatalog(c *gin.Context) {
 		}
 		endpoints := append([]constant.EndpointType(nil), model.GetModelSupportEndpointTypes(name)...)
 		plugins := generation.PluginsByModel(name)
-		plugin := firstCatalogPlugin(plugins)
+		plugin := firstCatalogPlugin(plugins, name)
 		if plugin != nil {
-			if catalogPluginHasProtocol(plugin, "openai_video") && !slices.Contains(endpoints, constant.EndpointTypeOpenAIVideo) {
+			if catalogPluginHasProtocol(plugin, "openai_video", name) && !slices.Contains(endpoints, constant.EndpointTypeOpenAIVideo) {
 				endpoints = append(endpoints, constant.EndpointTypeOpenAIVideo)
 			}
-			if catalogPluginHasProtocol(plugin, "openai_image") && !slices.Contains(endpoints, constant.EndpointTypeImageGeneration) {
+			if catalogPluginHasProtocol(plugin, "openai_image", name) && !slices.Contains(endpoints, constant.EndpointTypeImageGeneration) {
 				endpoints = append(endpoints, constant.EndpointTypeImageGeneration)
 			}
 		}
-		capability := catalogCapability(endpoints, plugins)
+		capability := catalogCapability(endpoints, plugins, name)
 		available, reason, priceConfigured := catalogAvailability(groups.ownerGroups, name, plugin)
 		item := canvasModelCatalogItem{ID: name, Object: "model", OwnedBy: ownerByModel[name], Capability: capability, SupportedEndpointTypes: endpoints, Available: available, PriceConfigured: priceConfigured, AvailabilityReason: reason}
 		if item.OwnedBy == "" {
@@ -83,41 +83,46 @@ func ListCanvasModelCatalog(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"object": "list", "success": true, "data": result})
 }
 
-func catalogPluginHasProtocol(plugin *jsplugin.LoadedPlugin, protocol string) bool {
+func catalogPluginHasProtocol(plugin *jsplugin.LoadedPlugin, protocol string, modelName string) bool {
+	if plugin == nil {
+		return false
+	}
 	for _, claim := range plugin.Meta.Protocols {
-		if claim.Name == protocol {
+		if claim.Name != protocol {
+			continue
+		}
+		if len(claim.Models) == 0 || slices.Contains(claim.Models, modelName) {
 			return true
 		}
 	}
 	return false
 }
 
-func firstCatalogPlugin(plugins []*jsplugin.LoadedPlugin) *jsplugin.LoadedPlugin {
+func firstCatalogPlugin(plugins []*jsplugin.LoadedPlugin, modelName string) *jsplugin.LoadedPlugin {
 	for _, plugin := range plugins {
-		if plugin != nil && (catalogPluginHasProtocol(plugin, "openai_video") || catalogPluginHasProtocol(plugin, "openai_image")) {
+		if plugin != nil && (catalogPluginHasProtocol(plugin, "openai_video", modelName) || catalogPluginHasProtocol(plugin, "openai_image", modelName)) {
 			return plugin
 		}
 	}
 	return nil
 }
 
-func catalogCapability(endpoints []constant.EndpointType, plugins []*jsplugin.LoadedPlugin) string {
+func catalogCapability(endpoints []constant.EndpointType, plugins []*jsplugin.LoadedPlugin, modelName string) string {
+	for _, plugin := range plugins {
+		if catalogPluginHasProtocol(plugin, "openai_video", modelName) {
+			return "video"
+		}
+	}
+	for _, plugin := range plugins {
+		if catalogPluginHasProtocol(plugin, "openai_image", modelName) {
+			return "image"
+		}
+	}
 	if slices.Contains(endpoints, constant.EndpointTypeOpenAIVideo) {
 		return "video"
 	}
 	if slices.Contains(endpoints, constant.EndpointTypeImageGeneration) {
 		return "image"
-	}
-	for _, plugin := range plugins {
-		if plugin == nil {
-			continue
-		}
-		if catalogPluginHasProtocol(plugin, "openai_video") {
-			return "video"
-		}
-		if catalogPluginHasProtocol(plugin, "openai_image") {
-			return "image"
-		}
 	}
 	return "text"
 }
@@ -140,7 +145,7 @@ func catalogAvailability(groups []string, modelName string, plugin *jsplugin.Loa
 	return false, "missing_task_plugin_channel", true
 }
 
-func canvasModelHasBillingConfig(modelName string) bool {
+func modelHasBillingConfig(modelName string) bool {
 	if helper.HasModelBillingConfig(modelName) {
 		return true
 	}
@@ -153,7 +158,7 @@ func canvasModelHasBillingConfig(modelName string) bool {
 }
 
 func catalogOrdinaryAvailability(groups []string, modelName string) (bool, string, bool) {
-	configured := canvasModelHasBillingConfig(modelName)
+	configured := modelHasBillingConfig(modelName)
 	if !configured {
 		return false, "missing_model_price", false
 	}

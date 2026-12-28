@@ -17,8 +17,12 @@ import (
 )
 
 const (
-	CanvasImageContextKey  = "canvas_image_billing"
-	CanvasImageMaxResponse = 32 << 20
+	CanvasImageContextKey = "canvas_image_billing"
+	// CanvasImageTaskPluginBridgeKey marks an openai_image task-plugin request
+	// whose CanvasImageBilling settlement is completed after the plugin result
+	// has been rendered.
+	CanvasImageTaskPluginBridgeKey = "canvas_image_task_plugin_bridge"
+	CanvasImageMaxResponse         = 32 << 20
 	// How long a board-scoped payment confirmation keeps covering later
 	// requests in the same canvas grant session for the same funding source.
 	canvasBoardSessionApprovalTTL = 8 * 60 * 60
@@ -52,6 +56,10 @@ type CanvasImageBilling struct {
 	submitted        bool
 	providerDeclined bool
 	committed        bool
+}
+
+func IsCanvasImageTaskPluginBridge(c *gin.Context) bool {
+	return c != nil && c.GetBool(CanvasImageTaskPluginBridgeKey)
 }
 
 func canvasConfirmationFingerprint(value string) string {
@@ -216,18 +224,23 @@ func (s *CanvasImageBilling) MarkSubmitted() error {
 		if _, _, _, err := model.CanvasGenerationAccess(tx, s.Key, true); err != nil {
 			return err
 		}
-		result := tx.Model(&model.CanvasGeneration{}).Where("board_id = ? AND actor_id = ? AND request_id = ? AND status = ?", s.Key.BoardId, s.Key.ActorId, s.Key.RequestId, model.CanvasGenerationReserved).Update("status", model.CanvasGenerationSubmitted)
-		if result.Error != nil {
-			return result.Error
+		row, err := model.CanvasGenerationByKey(tx, s.Key, true)
+		if err != nil {
+			return err
 		}
-		if result.RowsAffected != 1 {
+		if row.Status == model.CanvasGenerationSubmitted {
+			return nil
+		}
+		if row.Status != model.CanvasGenerationReserved {
 			return ErrCanvasGenerationBusy
 		}
-		return nil
+		row.Status = model.CanvasGenerationSubmitted
+		return tx.Save(&row).Error
 	}); err != nil {
 		return err
 	}
 	s.submitted = true
+	s.providerDeclined = false
 	return nil
 }
 

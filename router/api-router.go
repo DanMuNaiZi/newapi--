@@ -25,7 +25,7 @@ func SetApiRouter(router *gin.Engine) {
 	apiRouter.GET("/canvas/internal/boards/:id/generations", middleware.DisableCache(), controller.CanvasBoardGenerationStatus)
 	apiRouter.GET("/canvas/internal/boards/:id/generations/:requestId", middleware.DisableCache(), controller.CanvasBoardGenerationStatus)
 	apiRouter.GET("/canvas/internal/boards/:id/models", middleware.DisableCache(), controller.AuthorizeCanvasBoardModel, controller.ListCanvasBoardModels)
-	canvasImage := apiRouter.Group("/canvas/internal/boards/:id/images", middleware.RouteTag("relay"), middleware.DisableCache(), middleware.SystemPerformanceCheck(), controller.AuthorizeCanvasBoardModel, controller.PrepareCanvasBoardImage, middleware.ModelRequestRateLimit(), middleware.Distribute())
+	canvasImage := apiRouter.Group("/canvas/internal/boards/:id/images", middleware.RouteTag("relay"), middleware.DisableCache(), middleware.SystemPerformanceCheck(), controller.AuthorizeCanvasBoardModel, controller.PrepareCanvasBoardImage, middleware.RouteTaskPluginEndpoint(), middleware.PrepareTaskPluginEndpoint(), middleware.ModelRequestRateLimit(), middleware.Distribute())
 	canvasImage.POST("/generations", controller.RunCanvasBoardImage)
 	canvasImage.POST("/edits", controller.RunCanvasBoardImage)
 	apiRouter.Use(middleware.GlobalAPIRateLimit())

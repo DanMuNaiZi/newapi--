@@ -9,11 +9,13 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-var expectedKeys = []string{"alibaba", "doubao", "google", "hailuo", "jimeng", "kling", "sora", "sunoapi", "vertex-ai", "vidu", "xai"}
+var expectedKeys = []string{"alibaba", "doubao", "google", "hailuo", "jimeng", "kling", "muse", "sora", "sunoapi", "vertex-ai", "vidu", "xai"}
+var expectedResponsesKeys = []string{"alibaba", "doubao", "google", "hailuo", "jimeng", "kling", "sora", "sunoapi", "vertex-ai", "vidu", "xai"}
 
 // The built-in request processing plugins and the stage hooks each exports.
 var requestPluginHooks = map[string][]string{
@@ -167,7 +169,7 @@ func TestBuiltInTaskPluginResponsesAndUsageContracts(t *testing.T) {
 	slices.Sort(allKeys)
 	assert.Equal(t, allKeys, actualKeys)
 
-	for _, key := range expectedKeys {
+	for _, key := range expectedResponsesKeys {
 		t.Run(key, func(t *testing.T) {
 			_, found := generation.Get(key)
 			require.True(t, found, "factory plugin was excluded from the active generation")
@@ -237,9 +239,188 @@ func TestBuiltInRequestPluginsExportTheirStageHooks(t *testing.T) {
 	}
 }
 
+func TestBuiltInMuseImageAndVideoPluginContract(t *testing.T) {
+	generation := jsplugin.DefaultRegistry.Generation()
+	require.NotNil(t, generation)
+
+	plugin, found := generation.Get("muse")
+	require.True(t, found)
+	assert.Equal(t, []string{"muse-image", "muse-video", "muse-video-2.0"}, plugin.Meta.Models)
+	require.NotEmpty(t, plugin.Meta.UsageSchema)
+	schema, _ := plugin.Meta.UsageForModel("muse-video")
+	require.NoError(t, billing_setting.SmokeTestTaskExpr(`tier("base", u("seconds") * 0.20)`, schema))
+	imageSchema, _ := plugin.Meta.UsageForModel("muse-image")
+	assert.Len(t, imageSchema, 1)
+	assert.Contains(t, imageSchema, "image_count")
+	assert.NotContains(t, imageSchema, "seconds")
+	require.NoError(t, billing_setting.SmokeTestTaskExpr(`u("image_count") * 0.10`, imageSchema))
+
+	binding, claimed := generation.LookupEndpoint("POST", "/v1/videos", "muse-video")
+	require.True(t, claimed)
+	assert.Same(t, plugin, binding.Plugin)
+	_, videoImageClaimed := generation.LookupEndpoint("POST", "/v1/images/generations", "muse-video")
+	assert.False(t, videoImageClaimed)
+	imageBinding, imageClaimed := generation.LookupEndpoint("POST", "/v1/images/generations", "muse-image")
+	require.True(t, imageClaimed)
+	assert.Same(t, plugin, imageBinding.Plugin)
+	_, imageVideoClaimed := generation.LookupEndpoint("POST", "/v1/videos", "muse-image")
+	assert.False(t, imageVideoClaimed)
+	for _, hook := range []string{"decodeRequest", "render"} {
+		callable, err := plugin.Engine.HasCallablePath(t.Context(), "protocols", "openai_video", hook)
+		require.NoError(t, err)
+		assert.True(t, callable, hook)
+	}
+	for _, hook := range []string{"decodeRequest", "render"} {
+		callable, err := plugin.Engine.HasCallablePath(t.Context(), "protocols", "openai_image", hook)
+		require.NoError(t, err)
+		assert.True(t, callable, hook)
+	}
+	for _, hook := range []string{"buildSubmitRequest", "parseSubmitResponse", "extractUsage", "extractUsageOnComplete", "buildQueryRequest", "parseTaskResult", "listArtifacts", "buildContentRequest"} {
+		assert.True(t, plugin.Engine.HasExport(hook), hook)
+	}
+
+	call := func(export string, members []string, args ...any) map[string]any {
+		var result map[string]any
+		require.NoError(t, plugin.Engine.CallPathInto(t.Context(), &result, export, members, args...))
+		return result
+	}
+	const base = "http://muse.example"
+	for _, upstream := range []string{"vendor", "new_api"} {
+		t.Run(upstream, func(t *testing.T) {
+			intent := call("protocols", []string{"openai_video", "decodeRequest"}, map[string]any{
+				"model": "muse-video", "body": map[string]any{"kind": "json", "value": map[string]any{"prompt": "a cat"}},
+			})
+			ctx := map[string]any{"baseUrl": base, "apiKey": "test-key", "model": "muse-video", "upstreamModel": "muse-video-2.0",
+				"upstream": map[string]any{"kind": upstream}, "requestBody": intent["requestBody"]}
+			submit := call("buildSubmitRequest", nil, ctx)
+			body := submit["body"].(map[string]any)
+			assert.Equal(t, "muse-video-2.0", body["model"])
+			assert.Equal(t, "720p", body["resolution"])
+			assert.Equal(t, map[string]any{"seconds": float64(6), "resolution": "720p"}, call("extractUsage", nil, ctx))
+			queryCtx := map[string]any{"baseUrl": base, "apiKey": "test-key", "taskId": "id/1", "upstream": map[string]any{"kind": upstream}}
+			submitPath, queryPath, durationKey := "/v1/videos", "/v1/videos/id%2F1", "duration"
+			if upstream == "new_api" {
+				durationKey = "seconds"
+			}
+			assert.Equal(t, float64(6), body[durationKey])
+			assert.Equal(t, base+submitPath, submit["url"])
+			assert.Equal(t, base+queryPath, call("buildQueryRequest", nil, queryCtx)["url"])
+		})
+	}
+	for _, seconds := range []any{-1, 0, 3, 31, 6.5, true, []any{6}} {
+		t.Run("invalid duration "+common.Interface2String(seconds), func(t *testing.T) {
+			_, err := plugin.Engine.Call(t.Context(), "buildSubmitRequest", map[string]any{
+				"model": "muse-video", "requestBody": map[string]any{"prompt": "a cat", "seconds": seconds},
+			})
+			require.ErrorContains(t, err, "seconds must be an integer between 4 and 30")
+		})
+	}
+	for _, seconds := range []int{4, 30} {
+		ctx := map[string]any{"model": "muse-video", "requestBody": map[string]any{"prompt": "a cat", "seconds": seconds}}
+		submit := call("buildSubmitRequest", nil, ctx)
+		assert.Equal(t, float64(seconds), submit["body"].(map[string]any)["duration"])
+		assert.Equal(t, float64(seconds), call("extractUsage", nil, ctx)["seconds"])
+	}
+	_, err := plugin.Engine.Call(t.Context(), "buildSubmitRequest", map[string]any{
+		"model": "muse-spark", "requestBody": map[string]any{"prompt": "a cat"},
+	})
+	require.ErrorContains(t, err, "supported Muse video model")
+	_, err = plugin.Engine.Call(t.Context(), "extractUsage", map[string]any{
+		"model": "muse-video", "requestBody": map[string]any{"prompt": "a cat", "resolution": "1080p"},
+	})
+	require.ErrorContains(t, err, "resolution must be 720p")
+
+	imageIntent := call("protocols", []string{"openai_image", "decodeRequest"}, map[string]any{
+		"model":     "muse-image",
+		"operation": "generate",
+		"body":      map[string]any{"kind": "json", "value": map[string]any{"model": "muse-image", "prompt": "a cat", "size": "1:1", "response_format": "url"}},
+	})
+	assert.Equal(t, "text_to_image", imageIntent["action"])
+	mappedImageIntent := call("protocols", []string{"openai_image", "decodeRequest"}, map[string]any{
+		"model": "canvas-image-alias", "upstreamModel": "muse-image", "operation": "generate",
+		"body": map[string]any{"kind": "json", "value": map[string]any{"prompt": "a cat"}},
+	})
+	assert.Equal(t, "canvas-image-alias", mappedImageIntent["model"])
+	imageSubmit := call("buildSubmitRequest", nil, map[string]any{
+		"baseUrl": base, "apiKey": "test-key", "model": "muse-image", "requestBody": imageIntent["requestBody"],
+	})
+	assert.Equal(t, base+"/v1/images/generations", imageSubmit["url"])
+	assert.Equal(t, map[string]any{"model": "muse-image", "prompt": "a cat", "n": float64(1), "size": "1:1"},
+		imageSubmit["body"])
+	assert.Equal(t, map[string]any{"image_count": float64(1)},
+		call("extractUsage", nil, map[string]any{"model": "muse-image", "requestBody": imageIntent["requestBody"]}))
+	imageResponse := map[string]any{"created": float64(1790148495), "data": []any{
+		map[string]any{"revised_prompt": "a cat", "url": "https://cdn.example/cat.webp"},
+	}}
+	imageParsed := call("parseSubmitResponse", nil, map[string]any{"model": "muse-image"}, map[string]any{"body": imageResponse})
+	assert.Equal(t, "SUCCESS", imageParsed["immediate"].(map[string]any)["status"])
+	assert.Equal(t, map[string]any{"image_count": float64(1)},
+		call("extractUsageOnComplete", nil, map[string]any{"model": "muse-image"}, nil, imageResponse))
+	imageRendered := call("protocols", []string{"openai_image", "render"}, map[string]any{"model": "muse-image"},
+		map[string]any{"created_at": float64(1790148495), "data": imageResponse})
+	assert.Equal(t, float64(1790148495), imageRendered["created"])
+	assert.Equal(t, []any{map[string]any{"revised_prompt": "a cat", "url": "https://cdn.example/cat.webp"}}, imageRendered["data"])
+	splitImageResponse := map[string]any{"data": []any{
+		map[string]any{"url": "https://cdn.example/cat.webp"},
+		map[string]any{"b64_json": "Y2F0"},
+		map[string]any{"revised_prompt": "a cat"},
+	}}
+	assert.Equal(t, map[string]any{"image_count": float64(1)},
+		call("extractUsageOnComplete", nil, map[string]any{"model": "muse-image"}, nil, splitImageResponse))
+	assert.Empty(t, call("extractUsageOnComplete", nil, map[string]any{"model": "muse-image"}, nil,
+		map[string]any{"data": []any{map[string]any{"revised_prompt": "a cat"}}}))
+	_, err = plugin.Engine.CallPath(t.Context(), "protocols", []string{"openai_image", "decodeRequest"}, map[string]any{
+		"model": "muse-image", "operation": "generate",
+		"body": map[string]any{"kind": "json", "value": map[string]any{"prompt": "a cat", "n": 2}},
+	})
+	require.ErrorContains(t, err, "n must be 1")
+	editIntent := call("protocols", []string{"openai_image", "decodeRequest"}, map[string]any{
+		"model": "muse-image", "operation": "edit",
+		"body": map[string]any{"kind": "multipart", "fields": map[string]any{"prompt": []any{"a cat"}},
+			"files": []any{map[string]any{"field": "image", "ref": "request_file:image", "mimeType": "image/png"}}},
+	})
+	editSubmit := call("buildSubmitRequest", nil, map[string]any{"baseUrl": base, "apiKey": "test-key",
+		"model": "muse-image", "action": editIntent["action"], "requestBody": editIntent["requestBody"]})
+	assert.Equal(t, base+"/v1/images/edits", editSubmit["url"])
+	assert.Equal(t, map[string]any{"__fileRef": "request_file:image", "encoding": "dataUrl"},
+		editSubmit["body"].(map[string]any)["image"])
+
+	intent := call("protocols", []string{"openai_video", "decodeRequest"}, map[string]any{"model": "muse-video",
+		"body": map[string]any{"kind": "multipart", "fields": map[string]any{"prompt": []any{"a cat"}, "seconds": []any{"8"}},
+			"files": []any{map[string]any{"field": "input_reference", "ref": "request_file:input_reference", "mimeType": "image/png"}}}})
+	assert.Equal(t, "image_to_video", intent["action"])
+	submit := call("buildSubmitRequest", nil, map[string]any{"model": "muse-video", "requestBody": intent["requestBody"]})
+	assert.Equal(t, map[string]any{"__fileRef": "request_file:input_reference", "encoding": "dataUrl"}, submit["body"].(map[string]any)["image"])
+
+	for key, value := range map[string]any{"id": "first", "task_id": "second"} {
+		assert.Equal(t, value, call("parseSubmitResponse", nil, map[string]any{}, map[string]any{"body": map[string]any{key: value}})["taskId"])
+	}
+	for status, expected := range map[string]string{"queued": "QUEUED", "processing": "IN_PROGRESS", "completed": "SUCCESS", "failed": "FAILURE"} {
+		result := call("parseTaskResult", nil, map[string]any{}, map[string]any{"status": status, "error": map[string]any{"message": "upstream failed"}})
+		assert.Equal(t, expected, result["status"])
+		if status == "failed" {
+			assert.Equal(t, "upstream failed", result["reason"])
+		}
+	}
+	assert.Equal(t, map[string]any{"seconds": 5.5, "resolution": "720p"},
+		call("extractUsageOnComplete", nil, nil, nil, map[string]any{"usage": map[string]any{"seconds": 5.5, "resolution": "720p"}}))
+	assert.Empty(t, call("extractUsageOnComplete", nil, nil, nil, map[string]any{"duration": -1, "resolution": "1080p"}))
+	content := call("buildContentRequest", nil, map[string]any{"baseUrl": base, "apiKey": "test-key", "artifactKey": "video",
+		"upstreamTaskId": "id/1", "data": map[string]any{"status": "succeeded", "result": map[string]any{"url": "/v1/media/id.mp4"}},
+		"clientRequest": map[string]any{"method": "HEAD"}})
+	assert.Equal(t, base+"/v1/media/id.mp4", content["url"])
+	assert.Equal(t, "HEAD", content["method"])
+	assert.Equal(t, true, content["credentialless"])
+	gatewayContent := call("buildContentRequest", nil, map[string]any{"baseUrl": base, "apiKey": "test-key",
+		"upstream": map[string]any{"kind": "new_api"}, "upstreamTaskId": "id/1", "artifactKey": "video",
+		"clientRequest": map[string]any{"method": "GET"}})
+	assert.Equal(t, base+"/v1/videos/id%2F1/content", gatewayContent["url"])
+	assert.Equal(t, map[string]any{"Authorization": "Bearer test-key"}, gatewayContent["headers"])
+}
+
 func TestBuiltInResponsesDecodersEchoChannelMappedAlias(t *testing.T) {
 	bodyOverrides := map[string]map[string]any{}
-	for _, key := range expectedKeys {
+	for _, key := range expectedResponsesKeys {
 		t.Run(key, func(t *testing.T) {
 			source, sourceErr := Source(key)
 			require.NoError(t, sourceErr)

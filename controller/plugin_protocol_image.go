@@ -41,9 +41,22 @@ func serveTaskPluginImageProtocol(c *gin.Context, pinned pluginruntime.PinnedEnd
 	var relayInfoErr error
 	var outcome *taskSubmissionOutcome
 	var taskErr *dto.TaskError
+	var task *model.Task
+	var canvasBilling *service.CanvasImageBilling
+	if state, ok := c.Get(service.CanvasImageContextKey); ok {
+		canvasBilling, _ = state.(*service.CanvasImageBilling)
+	}
 	// The request plugins' report hooks receive the submission once the
 	// client has the response.
 	defer func() {
+		if canvasBilling != nil && !canvasBilling.Committed() {
+			if task != nil && task.Status == model.TaskStatusFailure {
+				canvasBilling.MarkProviderDeclined()
+			}
+			if err := canvasBilling.Finish(false); err != nil {
+				common.SysError(fmt.Sprintf("canvas generation %s could not finalize: %v", canvasBilling.Key.RequestId, err))
+			}
+		}
 		requestplugin.Report(c, types.RelayFormatTask, relayInfo, nil, taskReportError(taskErr))
 	}()
 	// DashScope bills the images as soon as it accepts the upstream call. A
@@ -71,6 +84,11 @@ func serveTaskPluginImageProtocol(c *gin.Context, pinned pluginruntime.PinnedEnd
 		relayInfo.OriginModelName = c.GetString("resolved_task_model")
 		if action := c.GetString("task_action"); action != "" {
 			relayInfo.Action = action
+		}
+		if canvasBilling != nil {
+			canvasBilling.Info = relayInfo
+			relayInfo.Billing = canvasBilling
+			c.Set(service.CanvasImageTaskPluginBridgeKey, true)
 		}
 		if taskErr = relay.ResolveOriginTask(c, relayInfo); taskErr != nil {
 			return
@@ -106,7 +124,7 @@ func serveTaskPluginImageProtocol(c *gin.Context, pinned pluginruntime.PinnedEnd
 			protocolRequest = effective
 		}
 	}
-	task := outcome.Task
+	task = outcome.Task
 	if task.Status != model.TaskStatusSuccess && task.Status != model.TaskStatusFailure {
 		if taskErr = waitTaskPluginImageTask(c, task, deps); taskErr != nil {
 			if c.Request.Context().Err() == nil {
@@ -176,6 +194,21 @@ func serveTaskPluginImageProtocol(c *gin.Context, pinned pluginruntime.PinnedEnd
 				continue
 			}
 			item["b64_json"] = encoded
+		}
+	}
+	if canvasBilling != nil {
+		encoded, marshalErr := common.Marshal(response)
+		if marshalErr != nil {
+			logger.LogError(c, common.LogText("encode task protocol image response failed: %s", marshalErr.Error()))
+			respondPluginProtocolError(c, http.StatusInternalServerError, "task_protocol_error", "Task protocol request failed")
+			return
+		}
+		canvasBilling.Result = func() []byte { return encoded }
+		actual := canvasBilling.GetPreConsumedQuota()
+		if err := service.SettleBilling(c, relayInfo, actual); err != nil {
+			logger.LogError(c, common.LogText("settle canvas task plugin image billing failed: %s", err.Error()))
+			respondPluginProtocolError(c, http.StatusInternalServerError, "task_billing_settlement_failed", "Task protocol request failed")
+			return
 		}
 	}
 	c.JSON(http.StatusOK, response)
