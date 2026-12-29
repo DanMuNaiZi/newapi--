@@ -395,6 +395,7 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 	if channel == nil {
 		return nil, types.NewError(errors.New(i18n.T(c, i18n.MsgRelayRetryNoAvailableChannel, map[string]any{"Group": selectGroup, "Model": info.ClientModelName()})), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
 	}
+	service.SelectCodexSessionRetry(c, channel, selectGroup)
 
 	info.PriceData.GroupRatioInfo = helper.HandleGroupRatio(c, info)
 

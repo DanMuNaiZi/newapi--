@@ -236,6 +236,8 @@ func SetApiRouter(router *gin.Engine) {
 			optionRoute.GET("/", middleware.RequireAnyPermission(authz.SystemSettingsRead, authz.PaymentRead, authz.OAuthRead), controller.GetOptions)
 			optionRoute.GET("/request_policy", middleware.RequirePermission(authz.SystemSettingsRead), controller.GetRequestPolicy)
 			optionRoute.PATCH("/request_policy", middleware.RequirePermission(authz.SystemSettingsWrite), controller.UpdateRequestPolicy)
+			optionRoute.GET("/upstream_errors", middleware.RequirePermission(authz.SystemSettingsRead), middleware.RequireAccessPermission(authz.UsageLogUpstreamErrorView), controller.GetUpstreamErrors)
+			optionRoute.PUT("/upstream_errors/:group_key", middleware.RequirePermission(authz.SystemSettingsWrite), middleware.RequireAccessPermission(authz.UsageLogUpstreamErrorView), controller.UpdateUpstreamErrorRule)
 			optionRoute.PUT("/", middleware.RequireAnyPermission(authz.SystemSettingsWrite, authz.PaymentWrite, authz.OAuthWrite), controller.UpdateOption)
 			optionRoute.PUT("/passkey/domains", middleware.RequirePermission(authz.SystemSettingsWrite), controller.UpdatePasskeyDomains)
 			optionRoute.GET("/model_pricing", middleware.RequirePermission(authz.SystemSettingsRead), controller.GetModelPricingConfig)

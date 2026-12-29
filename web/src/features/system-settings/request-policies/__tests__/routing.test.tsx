@@ -625,6 +625,81 @@ it('disabling global affinity preserves every rule and saves zero retries as zer
   expect(screen.getByRole('table')).toHaveTextContent('Do not keep sessions')
 })
 
+it('saves comma-separated protected channel IDs and the lifetime as policy options', async () => {
+  show()
+  const channels = await screen.findByRole('textbox', {
+    name: 'Protected channel IDs',
+  })
+  const lifetime = screen.getByRole('spinbutton', {
+    name: 'Protection lifetime (seconds)',
+  })
+  expect(channels).toHaveValue('')
+  expect(lifetime).toHaveValue(604800)
+  fireEvent.change(channels, { target: { value: '3, 7，21' } })
+  fireEvent.change(lifetime, { target: { value: '60' } })
+  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+  await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1))
+  expect(api.patch).toHaveBeenCalledWith('/api/option/request_policy', {
+    options: {
+      'channel_affinity_setting.protected_channel_ids': '[3,7,21]',
+      'channel_affinity_setting.protection_ttl_seconds': '60',
+    },
+  })
+  await waitFor(() => expect(channels).toHaveValue('3, 7, 21'))
+})
+
+it('decodes saved protected channel IDs and clears them with an empty JSON array', async () => {
+  currentOptions['channel_affinity_setting.protected_channel_ids'] = '[3, 7]'
+  show()
+  const channels = await screen.findByRole('textbox', {
+    name: 'Protected channel IDs',
+  })
+  expect(channels).toHaveValue('3, 7')
+
+  await userEvent.clear(channels)
+  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+  await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1))
+  expect(api.patch).toHaveBeenCalledWith('/api/option/request_policy', {
+    options: { 'channel_affinity_setting.protected_channel_ids': '[]' },
+  })
+})
+
+it.each([
+  '3, 03',
+  '3, -7',
+  '3, 7.5',
+  Array.from({ length: 1001 }, (_, index) => index + 1).join(','),
+])('rejects invalid protected channel selections %#', async (input) => {
+  show()
+  const channels = await screen.findByRole('textbox', {
+    name: 'Protected channel IDs',
+  })
+  fireEvent.change(channels, { target: { value: input } })
+  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+  await waitFor(() => expect(channels).toHaveAttribute('aria-invalid', 'true'))
+  expect(api.patch).not.toHaveBeenCalled()
+})
+
+it.each(['59', '2592001', '60.1'])(
+  'rejects a protection lifetime of %s seconds',
+  async (input) => {
+    show()
+    const lifetime = await screen.findByRole('spinbutton', {
+      name: 'Protection lifetime (seconds)',
+    })
+    fireEvent.change(lifetime, { target: { value: input } })
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() =>
+      expect(lifetime).toHaveAttribute('aria-invalid', 'true')
+    )
+    expect(api.patch).not.toHaveBeenCalled()
+  }
+)
+
 it('invalid JSON stays editable and prevents saving', async () => {
   show()
   await userEvent.click(await screen.findByRole('tab', { name: 'JSON' }))

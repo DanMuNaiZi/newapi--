@@ -429,6 +429,10 @@ func newResponsesWSBillingTest(t *testing.T, expression string, handle func(*web
 		c.Set(common.RequestIdKey, "responses-http-billing")
 		Relay(c, types.RelayFormatOpenAIResponses)
 	})
+	engine.POST("/v1/responses/compact", middleware.TokenAuth(), middleware.ModelRequestRateLimit(), middleware.Distribute(), func(c *gin.Context) {
+		c.Set(common.RequestIdKey, "responses-http-compact")
+		Relay(c, types.RelayFormatOpenAIResponsesCompaction)
+	})
 	gateway := httptest.NewServer(engine)
 	fixture.gatewayURL = gateway.URL
 	t.Cleanup(gateway.Close)
@@ -437,6 +441,211 @@ func newResponsesWSBillingTest(t *testing.T, expression string, handle func(*web
 	fixture.client = client
 	t.Cleanup(func() { fixture.closeAndWait(t) })
 	return fixture
+}
+
+func TestCodexSessionAcrossHTTPCompactAndWebSocket(t *testing.T) {
+	require.NoError(t, i18n.Init())
+	for _, redisEnabled := range []bool{true, false} {
+		t.Run(fmt.Sprintf("redis=%t", redisEnabled), func(t *testing.T) {
+			type upstreamCall struct{ path, key string }
+			observed := make(chan upstreamCall, 10)
+			nextCall := func() upstreamCall {
+				select {
+				case call := <-observed:
+					return call
+				case <-time.After(responsesWSTestIODeadline):
+					t.Fatal("expected upstream call was not observed")
+					return upstreamCall{}
+				}
+			}
+			fixture := newResponsesWSBillingTest(t, `tier("request", fixed(0.0001))`, func(ws *websocket.Conn, r *http.Request) {
+				if _, _, err := ws.ReadMessage(); !assert.NoError(t, err) {
+					return
+				}
+				observed <- upstreamCall{r.URL.Path, r.Header.Get("Authorization")}
+				_ = ws.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.completed","response":{"id":"resp_reconnected","status":"completed","output":[]}}`))
+				_, _, _ = ws.ReadMessage()
+			})
+			common.RedisEnabled = redisEnabled
+			setting := operation_setting.GetChannelAffinitySetting()
+			saved := *setting
+			setting.Enabled, setting.ProtectedChannelIDs, setting.ProtectionTTLSeconds = true, []int{fixture.channel.Id}, 60
+			t.Cleanup(func() { *setting = saved })
+			sessionID := common.GetUUID()
+			entered := make(chan struct{})
+			resume := make(chan struct{})
+			release := sync.OnceFunc(func() { close(resume) })
+			t.Cleanup(release)
+			var compactions atomic.Int32
+			fixture.httpUpstream = func(w http.ResponseWriter, r *http.Request) {
+				observed <- upstreamCall{r.URL.Path, r.Header.Get("Authorization")}
+				if r.URL.Path == "/v1/responses/compact" {
+					_, _ = fmt.Fprintf(w, `{"id":"cmp_codex_%d","object":"response.compaction","output":[],"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}`, compactions.Add(1))
+					return
+				}
+				data, err := io.ReadAll(r.Body)
+				if !assert.NoError(t, err) {
+					return
+				}
+				id := "resp_no_session_header"
+				if strings.Contains(string(data), sessionID) {
+					close(entered)
+					<-resume
+					id = "resp_codex"
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = fmt.Fprintf(w, "data: {\"type\":\"response.completed\",\"response\":{\"id\":%q,\"status\":\"completed\",\"output\":[]}}\n\n", id)
+			}
+			type result struct {
+				status int
+				body   string
+				err    error
+			}
+			client := &http.Client{Timeout: responsesWSTestIODeadline}
+			post := func(path, body, agent, thread string, session ...string) result {
+				req, err := http.NewRequest(http.MethodPost, fixture.gatewayURL+path, strings.NewReader(body))
+				if err != nil {
+					return result{err: err}
+				}
+				req.Header.Set("Authorization", "Bearer sk-"+fixture.token.Key)
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("User-Agent", agent)
+				if thread != "" {
+					req.Header.Set("Thread_id", thread)
+				}
+				if len(session) > 0 {
+					req.Header.Set("Session_id", session[0])
+				}
+				resp, err := client.Do(req)
+				if err != nil {
+					return result{err: err}
+				}
+				defer resp.Body.Close()
+				data, err := io.ReadAll(resp.Body)
+				return result{resp.StatusCode, string(data), err}
+			}
+			const (
+				responses    = "/v1/responses"
+				compact      = "/v1/responses/compact"
+				codex        = "codex_cli_rs/0.110.0"
+				compactInput = `{"model":"ws-billing","input":"compact me"}`
+			)
+			first := make(chan result, 1)
+			go func() {
+				first <- post(responses, fmt.Sprintf(`{"model":"ws-billing","stream":true,"input":"first","prompt_cache_key":%q}`, sessionID), codex, "", "shared-root")
+			}()
+			select {
+			case <-entered:
+			case a := <-first:
+				t.Fatalf("initial Codex request returned before reaching upstream: status=%d, body=%s, err=%v", a.status, a.body, a.err)
+			case <-time.After(responsesWSTestIODeadline):
+				t.Fatal("initial Codex request did not reach upstream")
+			}
+			pending := post(compact, compactInput, "codex_desktop/1", sessionID)
+			require.NoError(t, pending.err)
+			assert.Equal(t, http.StatusConflict, pending.status, pending.body)
+			assert.Contains(t, pending.body, "codex_session_binding_pending")
+			release()
+			initial := <-first
+			require.NoError(t, initial.err)
+			require.Equal(t, http.StatusOK, initial.status, initial.body)
+			assert.Contains(t, initial.body, "resp_codex")
+			<-fixture.httpDone
+
+			compacted := post(compact, compactInput, "codex_desktop/1", sessionID, "shared-root")
+			require.NoError(t, compacted.err)
+			require.Equal(t, http.StatusOK, compacted.status, compacted.body)
+			assert.Contains(t, compacted.body, "cmp_codex")
+			assert.Equal(t, upstreamCall{responses, "Bearer upstream-first"}, nextCall())
+			assert.Equal(t, upstreamCall{compact, "Bearer upstream-first"}, nextCall())
+
+			fixture.closeAndWait(t)
+			fixture.done = make(chan struct{})
+			ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(fixture.gatewayURL, "http")+responses, http.Header{
+				"Authorization": {"Bearer sk-" + fixture.token.Key},
+				"User-Agent":    {codex},
+			})
+			require.NoError(t, err)
+			fixture.client = ws
+			require.NoError(t, ws.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.create","model":"ws-billing","input":"continue","previous_response_id":"resp_codex"}`)))
+			assert.Equal(t, "response.completed", readResponsesWSTestEvent(t, ws)["type"])
+			assert.Equal(t, upstreamCall{responses, "Bearer upstream-first"}, nextCall())
+			fixture.closeAndWait(t)
+
+			// A fresh Codex session without a known identifier can still record
+			// the upstream response ID by which the next request continues.
+			unidentified := post(responses, `{"model":"ws-billing","stream":true,"input":"new"}`, codex, "")
+			require.NoError(t, unidentified.err)
+			require.Equal(t, http.StatusOK, unidentified.status, unidentified.body)
+			<-fixture.httpDone
+			fromResponseID := post(compact, `{"model":"ws-billing","input":"compact me","previous_response_id":"resp_no_session_header"}`, codex, "")
+			require.NoError(t, fromResponseID.err)
+			require.Equal(t, http.StatusOK, fromResponseID.status, fromResponseID.body)
+			assert.Equal(t, upstreamCall{responses, "Bearer upstream-second"}, nextCall())
+			assert.Equal(t, upstreamCall{compact, "Bearer upstream-second"}, nextCall())
+
+			missing := post(compact, compactInput, codex, "no-binding", "shared-root")
+			require.NoError(t, missing.err)
+			assert.Equal(t, http.StatusConflict, missing.status, missing.body)
+			assert.Contains(t, missing.body, "codex_session_binding_missing")
+			require.NoError(t, model.DB.Model(fixture.channel).Update("key", "rotated-key\nupstream-second").Error)
+			rotated := post(compact, compactInput, codex, sessionID)
+			require.NoError(t, rotated.err)
+			assert.Equal(t, http.StatusServiceUnavailable, rotated.status, rotated.body)
+			assert.Contains(t, rotated.body, "codex_session_credential_unavailable")
+			assert.Empty(t, observed, "a blocked continuation must not reach upstream")
+		})
+	}
+}
+
+func TestCodexSessionMixedRoutingPreservesUnprotectedRequests(t *testing.T) {
+	require.NoError(t, i18n.Init())
+	fixture := newResponsesWSBillingTest(t, `tier("request", fixed(0.0001))`, func(*websocket.Conn, *http.Request) {})
+	setting := operation_setting.GetChannelAffinitySetting()
+	saved := *setting
+	setting.Enabled, setting.ProtectedChannelIDs, setting.ProtectionTTLSeconds = true, []int{fixture.channel.Id}, 60
+	t.Cleanup(func() { *setting = saved })
+	normal := &model.Channel{
+		Name: "nonpilot", Key: "outside-pilot", Status: common.ChannelStatusEnabled,
+		Type: constant.ChannelTypeOpenAI, Group: "default", Models: "ws-billing",
+		BaseURL: fixture.channel.BaseURL, Priority: common.GetPointer(int64(1)),
+	}
+	require.NoError(t, model.DB.Create(normal).Error)
+	require.NoError(t, model.DB.Create(&model.Ability{ChannelId: normal.Id, Group: "default", Model: "ws-billing", Enabled: true, Priority: normal.Priority}).Error)
+	t.Cleanup(func() {
+		require.NoError(t, model.DB.Where("channel_id = ?", normal.Id).Delete(&model.Ability{}).Error)
+		require.NoError(t, model.DB.Delete(normal).Error)
+	})
+	var requests atomic.Int32
+	fixture.httpUpstream = func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "Bearer outside-pilot", r.Header.Get("Authorization"))
+		index := requests.Add(1)
+		_, _ = fmt.Fprintf(w, `{"id":"response_%d","status":"completed","output":[]}`, index)
+	}
+	client := &http.Client{Timeout: responsesWSTestIODeadline}
+	for _, tc := range []struct {
+		path, agent, body string
+	}{
+		{"/v1/responses", "codex_cli_rs/0.110.0", `{"model":"ws-billing","input":"start","prompt_cache_key":"outside-1"}`},
+		{"/v1/responses/compact", "codex_desktop/1", `{"model":"ws-billing","input":"continue","previous_response_id":"response_1"}`},
+		{"/v1/responses/compact", "ordinary-client/1", `{"model":"ws-billing","input":"continue","previous_response_id":"unregistered"}`},
+	} {
+		req, err := http.NewRequest(http.MethodPost, fixture.gatewayURL+tc.path, strings.NewReader(tc.body))
+		require.NoError(t, err)
+		req.Header.Set("User-Agent", tc.agent)
+		req.Header.Set("Authorization", "Bearer sk-"+fixture.token.Key)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := client.Do(req)
+		require.NoError(t, err)
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		require.Equal(t, http.StatusOK, resp.StatusCode, string(body))
+		if tc.path == "/v1/responses" {
+			<-fixture.httpDone
+		}
+	}
+	assert.EqualValues(t, 3, requests.Load())
 }
 
 func TestResponsesInterruptedStreamHealth(t *testing.T) {

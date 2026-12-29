@@ -27,6 +27,7 @@ func OaiResponsesCompactionHandler(c *gin.Context, resp *http.Response) (*dto.Us
 	if oaiError := compactResp.GetOpenAIError(); oaiError != nil {
 		return nil, types.WithOpenAIError(*oaiError, resp.StatusCode)
 	}
+	service.RecordCodexSessionAcceptance(c, compactResp.ID, resp.Header.Get("X-Codex-Turn-State"))
 
 	service.IOCopyBytesGracefully(c, resp, responseBody)
 

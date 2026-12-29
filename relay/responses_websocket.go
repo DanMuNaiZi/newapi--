@@ -251,6 +251,7 @@ func (s *responsesWSSession) runRequest(state *responsesWSCallState, message []b
 }
 
 func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState, create responsesWSCreateRequest) (apiErr *types.NewAPIError) {
+	defer service.ReleaseCodexSession(c)
 	policy := service.RequestPolicy(c)
 	modelName := create.Request.Model
 	started := time.Now()
@@ -591,6 +592,13 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 					return failure
 				}
 				if strings.HasPrefix(event.Type, "response.") {
+					upstreamID := ""
+					if event.Response != nil {
+						upstreamID = event.Response.ID
+					}
+					if !accepted || (upstreamID != "" && upstreamID != responseID) {
+						service.RecordCodexSessionAcceptance(c, upstreamID, "")
+					}
 					if !accepted {
 						// Like HTTP, bind the session only once upstream accepted the request.
 						service.RecordChannelAffinity(c, s.lockedChannelID)
@@ -806,12 +814,16 @@ func (s *responsesWSSession) restoreConnectionContext(c *gin.Context, model stri
 	if !service.IsChannelAllowedForPublicPool(group, model, channel.Id) {
 		return types.NewErrorWithStatusCode(errors.New(i18n.T(c, i18n.MsgDistributorGroupAccessDenied)), types.ErrorCodeAccessDenied, http.StatusForbidden, types.ErrOptionWithSkipRetry())
 	}
+	if err := service.ProtectCodexSessionOnConnection(c, channel, model, s.lockedGroup, s.lockedKey, s.lastResponseID, s.lockedKeyIndex); err != nil {
+		return err
+	}
 	for key, value := range s.lockedContext {
 		c.Set(string(key), value)
 	}
 	common.SetContextKey(c, appconstant.ContextKeyChannelSetting, channel.GetSetting())
 	common.SetContextKey(c, appconstant.ContextKeyChannelOtherSetting, otherSettings)
-	common.SetContextKey(c, appconstant.ContextKeyChannelParamOverride, channel.GetParamOverride())
+	paramOverride, _ := service.ApplyChannelAffinityOverrideTemplate(c, channel.GetParamOverride())
+	common.SetContextKey(c, appconstant.ContextKeyChannelParamOverride, paramOverride)
 	common.SetContextKey(c, appconstant.ContextKeyChannelModelMapping, channel.GetModelMapping())
 	common.SetContextKey(c, appconstant.ContextKeyChannelStatusCodeMapping, channel.GetStatusCodeMapping())
 	policy := service.RequestPolicy(c)

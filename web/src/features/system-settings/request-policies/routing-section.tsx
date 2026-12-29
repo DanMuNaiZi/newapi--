@@ -30,6 +30,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -55,6 +56,8 @@ import { policyLabel } from './policy-label'
 import { RetrySection } from './retry-section'
 import {
   createRoutingPolicySchema,
+  maxProtectionTtlSeconds,
+  minProtectionTtlSeconds,
   routingPolicyFormValues,
   routingPolicyOptions,
   type RoutingPolicyFormValues,
@@ -107,6 +110,7 @@ function RoutingPolicyEditor(props: { config: PolicyConfig }) {
     next.AutomaticRetryStatusCodes = parseHttpStatusCodeRules(
       next.AutomaticRetryStatusCodes
     ).normalized
+    const baseline = routingPolicyOptions(defaults)
     const delta = Object.fromEntries(
       Object.entries(next).filter(([key, value]) => {
         const previous = props.config.options[key]
@@ -118,6 +122,12 @@ function RoutingPolicyEditor(props: { config: PolicyConfig }) {
         }
         if (key === 'AutomaticRetryStatusCodes') {
           return value !== parseHttpStatusCodeRules(previous).normalized
+        }
+        if (
+          key === 'channel_affinity_setting.protected_channel_ids' ||
+          key === 'channel_affinity_setting.protection_ttl_seconds'
+        ) {
+          return value !== baseline[key]
         }
         return value !== previous
       })
@@ -163,6 +173,7 @@ function RoutingPolicyEditor(props: { config: PolicyConfig }) {
               </FormItem>
             )}
           />
+          <CodexSessionProtectionSettings />
           <RetrySection />
           {mutation.isError ? (
             <p role='alert' className='text-destructive text-sm'>
@@ -180,6 +191,63 @@ function RoutingPolicyEditor(props: { config: PolicyConfig }) {
         </div>
       </div>
     </Form>
+  )
+}
+
+function CodexSessionProtectionSettings() {
+  const { t } = useTranslation()
+  const form = useFormContext<RoutingPolicyFormValues>()
+  return (
+    <SettingsCard
+      title={t('Codex session protection')}
+      description={t(
+        'When session affinity is enabled, Codex sessions that start on a protected channel stay on that channel and its original credential.'
+      )}
+      className='shadow-none'
+    >
+      <FormField
+        control={form.control}
+        name='channel_affinity_setting.protected_channel_ids'
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>{t('Protected channel IDs')}</FormLabel>
+            <FormControl>
+              <Input {...field} />
+            </FormControl>
+            <FormDescription>
+              {t(
+                'Separate IDs with commas. Leave the list empty to disable protection.'
+              )}
+            </FormDescription>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+      <FormField
+        control={form.control}
+        name='channel_affinity_setting.protection_ttl_seconds'
+        render={({ field }) => (
+          <FormItem className='mt-4'>
+            <FormLabel>{t('Protection lifetime (seconds)')}</FormLabel>
+            <FormControl>
+              <Input
+                type='number'
+                min={minProtectionTtlSeconds}
+                max={maxProtectionTtlSeconds}
+                step={1}
+                {...safeNumberFieldProps(field)}
+              />
+            </FormControl>
+            <FormDescription>
+              {t(
+                'Defaults to 7 days. The lifetime resets when the upstream accepts a request for the session.'
+              )}
+            </FormDescription>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+    </SettingsCard>
   )
 }
 

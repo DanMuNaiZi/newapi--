@@ -34,6 +34,7 @@ func OaiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 	if oaiError := responsesResponse.GetOpenAIError(); oaiError != nil {
 		return nil, types.WithOpenAIError(*oaiError, resp.StatusCode)
 	}
+	service.RecordCodexSessionAcceptance(c, responsesResponse.ID, resp.Header.Get("X-Codex-Turn-State"))
 
 	info.ObserveResponseModel(responsesResponse.Model)
 	responseBody = rewriteSGLangResponsesCreatedAt(info, responseBody, "created_at", responsesResponse.CreatedAt)
@@ -75,6 +76,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	defer service.CloseResponseBodyGracefully(resp)
 
 	accumulator := service.NewResponsesUsageAccumulator(info)
+	var boundResponseID string
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
 
@@ -96,6 +98,10 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		}
 		accumulator.Observe(&streamResponse, common.StringToByteSlice(data))
 		failure := responsesStreamFailure(&streamResponse, data, sr.UpstreamEventType())
+		if failure == nil && streamResponse.Response != nil && streamResponse.Response.ID != "" && boundResponseID != streamResponse.Response.ID {
+			service.RecordCodexSessionAcceptance(c, streamResponse.Response.ID, resp.Header.Get("X-Codex-Turn-State"))
+			boundResponseID = streamResponse.Response.ID
+		}
 		if failure != nil {
 			clientErr := helper.PublicStreamFailure(info, failure)
 			info.StreamStatus.MarkFailed(string(failure.GetErrorCode()), failure.ToOpenAIError().Type, failure.StatusCode)

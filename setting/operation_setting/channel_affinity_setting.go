@@ -39,6 +39,8 @@ type ChannelAffinitySetting struct {
 	MaxEntries            int                   `json:"max_entries"`
 	DefaultTTLSeconds     int                   `json:"default_ttl_seconds"`
 	Rules                 []ChannelAffinityRule `json:"rules"`
+	ProtectedChannelIDs   []int                 `json:"protected_channel_ids"`
+	ProtectionTTLSeconds  int                   `json:"protection_ttl_seconds"`
 }
 
 // Keep Codex CLI passthrough aligned with upstream. Codex uses lower-case
@@ -100,7 +102,7 @@ func buildPassHeaderTemplate(headers []string) map[string]any {
 	}
 }
 
-func buildCodexPassHeaderTemplate() map[string]any {
+func CodexSessionHeaderTemplate() map[string]any {
 	requestHeaders := make([]string, 0, len(codexCliPassThroughHeaders))
 	requestHeaders = append(requestHeaders, codexCliPassThroughHeaders...)
 	return map[string]any{
@@ -120,6 +122,8 @@ var channelAffinitySetting = ChannelAffinitySetting{
 	KeepOnChannelDisabled: false,
 	MaxEntries:            100_000,
 	DefaultTTLSeconds:     3600,
+	ProtectedChannelIDs:   []int{},
+	ProtectionTTLSeconds:  604800,
 	Rules: []ChannelAffinityRule{
 		{
 			Name:       "codex cli trace",
@@ -130,7 +134,7 @@ var channelAffinitySetting = ChannelAffinitySetting{
 			},
 			ValueRegex:            "",
 			TTLSeconds:            0,
-			ParamOverrideTemplate: buildCodexPassHeaderTemplate(),
+			ParamOverrideTemplate: CodexSessionHeaderTemplate(),
 			SkipRetryOnFailure:    true,
 			IncludeUsingGroup:     true,
 			IncludeRuleName:       true,

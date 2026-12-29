@@ -100,6 +100,7 @@ func ShouldRetryRelayError(c *gin.Context, openaiErr *types.NewAPIError, retryTi
 type ChannelErrorDisplayPolicy struct {
 	Default dto.UpstreamErrorDisplaySettings
 	Record  *model.ChannelErrorRecord
+	Global  model.UpstreamErrorRule
 }
 
 func GenericUpstreamErrorMessage() string { return dto.DefaultUpstreamErrorDisplayMessage }
@@ -107,6 +108,9 @@ func GenericUpstreamErrorMessage() string { return dto.DefaultUpstreamErrorDispl
 func (p *ChannelErrorDisplayPolicy) publicSettings() dto.UpstreamErrorDisplaySettings {
 	if p == nil {
 		return dto.NormalizeUpstreamErrorDisplaySettings(nil)
+	}
+	if p.Global.Valid() {
+		return dto.UpstreamErrorDisplaySettings{Message: p.Global.Message, StatusCode: p.Global.StatusCode}
 	}
 	if record := p.Record; record != nil && record.DisplayMode == dto.ChannelErrorDisplayModeCustom {
 		rule := dto.ChannelErrorDisplayRule{Mode: record.DisplayMode, StatusCode: record.DisplayStatusCode, Message: record.DisplayMessage}
@@ -166,6 +170,8 @@ func ProcessChannelError(c *gin.Context, channelError types.ChannelError, err *t
 	sampleMessage := relaycommon.ClientVisibleErrorMessage(relayInfo, err.MaskSensitiveError(upstreamURLs...))
 	sampleMessage = SanitizeUpstreamErrorMessage(sampleMessage, secrets...)
 	errorType, errorCode := ChannelErrorAuditLabels(relayInfo, err, secrets...)
+	key, _ := model.ChannelErrorRecord{UpstreamStatusCode: err.GetOriginalStatusCode(), ErrorType: errorType, ErrorCode: errorCode, SampleMessage: sampleMessage}.GroupKey()
+	policy.Global = model.CurrentUpstreamErrorRule(key)
 	if channelError.ChannelId > 0 && model.DB != nil {
 		record, recordErr := model.UpsertChannelErrorRecord(model.ChannelErrorRecordInput{
 			ChannelID:          channelError.ChannelId,

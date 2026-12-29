@@ -36,7 +36,7 @@ func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing
 	sqlDB, err := database.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
-	require.NoError(t, database.AutoMigrate(&model.User{}, &model.Log{}, &model.ChannelErrorRecord{}))
+	require.NoError(t, database.AutoMigrate(&model.User{}, &model.Log{}, &model.ChannelErrorRecord{}, &model.Option{}, &model.SystemTask{}))
 	model.DB, model.LOG_DB = database, database
 	common.RedisEnabled = false
 	common.SetDatabaseTypes(common.DatabaseTypeSQLite, common.DatabaseTypeSQLite)
@@ -134,6 +134,20 @@ func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing
 	require.NoError(t, err)
 	assert.NotContains(t, string(publicLogs), "private.invalid")
 	assert.NotContains(t, string(publicLogs), "upstream failed")
+	key, _ := records[0].GroupKey()
+	global := model.UpstreamErrorRule{Mode: "custom", StatusCode: http.StatusConflict, Message: "Please start a new session."}
+	require.NoError(t, model.SaveUpstreamErrorRule(key, global))
+	policy = processRelayChannelError(ctx, channelSnapshot, apiErr, nil)
+	unrelated := processRelayChannelError(ctx, channelSnapshot, otherErr, nil)
+	require.NoError(t, model.SaveUpstreamErrorRule(key, model.UpstreamErrorRule{Mode: "inherit"}))
+	assert.Equal(t, global.Message, policy.ClientError(types.RelayFormatOpenAI, apiErr).Error(), "the response uses the same snapshot as the error log")
+	assert.Equal(t, global.StatusCode, policy.ClientError(types.RelayFormatClaude, apiErr).StatusCode)
+	assert.Equal(t, http.StatusBadGateway, apiErr.StatusCode)
+	assert.Equal(t, dto.DefaultUpstreamErrorDisplayMessage, unrelated.ClientError(types.RelayFormatOpenAI, otherErr).Error())
+	logs, _, err = model.GetUserLogs(7, model.LogFilter{Type: model.LogTypeError}, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, logs, 5)
+	assert.Equal(t, global.Message, logs[1].Content)
 }
 
 func TestLogErrorPermissionOnListExportAndToken(t *testing.T) {

@@ -21,7 +21,35 @@ import { z } from 'zod'
 
 import { parseHttpStatusCodeRules } from '@/lib/http-status-code-rules'
 
+import { defaultRequestPolicySettings } from './defaults'
+
+export const minProtectionTtlSeconds = 60
+export const maxProtectionTtlSeconds = 2592000
+const maxProtectedChannelIds = 1000
+
+function parseProtectedChannelIds(value: string): number[] {
+  if (!value.trim()) return []
+  return value
+    .split(/[,，]/)
+    .map((id) => (/^\d+$/.test(id.trim()) ? Number(id) : Number.NaN))
+}
+
+function formatProtectedChannelIds(json: string): string {
+  try {
+    const ids: unknown = JSON.parse(json)
+    return Array.isArray(ids) ? ids.join(', ') : ''
+  } catch {
+    return ''
+  }
+}
+
 export function createRoutingPolicySchema(t: TFunction) {
+  const invalidProtectedChannelIds = t(
+    'Enter up to 1000 unique positive whole-number channel IDs, separated by commas.'
+  )
+  const invalidProtectionTtl = t(
+    'Enter a whole number from 60 to 2592000 seconds.'
+  )
   return z.object({
     RetryTimes: z.number().int().min(0).max(99),
     AutomaticRetryStatusCodes: z
@@ -37,6 +65,19 @@ export function createRoutingPolicySchema(t: TFunction) {
       keep_on_channel_disabled: z.boolean(),
       max_entries: z.number().int().min(0),
       default_ttl_seconds: z.number().int().min(0),
+      protected_channel_ids: z.string().refine((value) => {
+        const ids = parseProtectedChannelIds(value)
+        return (
+          ids.length <= maxProtectedChannelIds &&
+          ids.every((id) => Number.isSafeInteger(id) && id > 0) &&
+          new Set(ids).size === ids.length
+        )
+      }, invalidProtectedChannelIds),
+      protection_ttl_seconds: z
+        .number()
+        .int(invalidProtectionTtl)
+        .min(minProtectionTtlSeconds, invalidProtectionTtl)
+        .max(maxProtectionTtlSeconds, invalidProtectionTtl),
       rules: z.string().superRefine((value, context) => {
         try {
           const rules: unknown = JSON.parse(value)
@@ -79,6 +120,18 @@ export function routingPolicyFormValues(
       default_ttl_seconds: Number(
         options['channel_affinity_setting.default_ttl_seconds']
       ),
+      protected_channel_ids: formatProtectedChannelIds(
+        options['channel_affinity_setting.protected_channel_ids'] ??
+          defaultRequestPolicySettings[
+            'channel_affinity_setting.protected_channel_ids'
+          ]
+      ),
+      protection_ttl_seconds: Number(
+        options['channel_affinity_setting.protection_ttl_seconds'] ??
+          defaultRequestPolicySettings[
+            'channel_affinity_setting.protection_ttl_seconds'
+          ]
+      ),
       rules: options['channel_affinity_setting.rules'] || '[]',
     },
   }
@@ -87,14 +140,19 @@ export function routingPolicyFormValues(
 export function routingPolicyOptions(
   values: RoutingPolicyFormValues
 ): Record<string, string> {
+  const { protected_channel_ids: protectedChannelIds, ...affinity } =
+    values.channel_affinity_setting
   return {
     RetryTimes: String(values.RetryTimes),
     AutomaticRetryStatusCodes: values.AutomaticRetryStatusCodes,
     ...Object.fromEntries(
-      Object.entries(values.channel_affinity_setting).map(([key, value]) => [
+      Object.entries(affinity).map(([key, value]) => [
         `channel_affinity_setting.${key}`,
         String(value),
       ])
+    ),
+    'channel_affinity_setting.protected_channel_ids': JSON.stringify(
+      parseProtectedChannelIds(protectedChannelIds)
     ),
   }
 }

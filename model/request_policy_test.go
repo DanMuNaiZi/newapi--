@@ -53,7 +53,7 @@ func TestRequestPolicyDatabaseMatrix(t *testing.T) {
 			common.SetMainDatabaseType(common.DatabaseType(dialect))
 			initCol()
 			t.Cleanup(func() {
-				require.NoError(t, db.Migrator().DropTable(&Option{}))
+				require.NoError(t, db.Migrator().DropTable(&Option{}, &SystemTask{}))
 				for k, v := range previousSnapshot.Options {
 					require.NoError(t, updateOptionMap(k, v))
 				}
@@ -66,7 +66,7 @@ func TestRequestPolicyDatabaseMatrix(t *testing.T) {
 				initCol()
 				require.NoError(t, sqlDB.Close())
 			})
-			require.NoError(t, db.AutoMigrate(&Option{}))
+			require.NoError(t, db.AutoMigrate(&Option{}, &SystemTask{}))
 			var version string
 			query := "SELECT version()"
 			if dialect == "sqlite" {
@@ -87,12 +87,25 @@ func TestRequestPolicyDatabaseMatrix(t *testing.T) {
 			LoadOptionsFromDatabase()
 			LoadOptionsFromDatabase()
 			assert.Equal(t, rules, CurrentRequestPolicy().Options["channel_affinity_setting.rules"], "legacy rule JSON survives reloads without dropping extension fields")
-			require.NoError(t, UpdateRequestPolicyOptions(map[string]string{"channel_affinity_setting.session_mode": "strict"}))
+			require.NoError(t, UpdateRequestPolicyOptions(map[string]string{
+				"channel_affinity_setting.session_mode":           "strict",
+				"channel_affinity_setting.protected_channel_ids":  "[235,243]",
+				"channel_affinity_setting.protection_ttl_seconds": "86400",
+			}))
 			LoadOptionsFromDatabase()
 			LoadOptionsFromDatabase()
 			assert.Equal(t, "strict", CurrentRequestPolicy().Affinity.SessionMode)
 			assert.Equal(t, rules, CurrentRequestPolicy().Options["channel_affinity_setting.rules"], "a global mode never rewrites rule fields")
 			snapshot := CurrentRequestPolicy()
+			assert.Equal(t, []int{235, 243}, snapshot.Affinity.ProtectedChannelIDs)
+			assert.Equal(t, 86400, snapshot.Affinity.ProtectionTTLSeconds)
+			assert.Equal(t, []int{235, 243}, operation_setting.GetChannelAffinitySetting().ProtectedChannelIDs)
+			for _, ids := range []string{"null", "[-1]", "[235,235]", `["243"]`} {
+				assert.Error(t, UpdateOption("channel_affinity_setting.protected_channel_ids", ids))
+			}
+			for _, ttl := range []string{"0", "-1", "2592001"} {
+				assert.Error(t, UpdateOption("channel_affinity_setting.protection_ttl_seconds", ttl))
+			}
 			assert.Error(t, UpdateRequestPolicyOptions(map[string]string{"channel_affinity_setting.session_mode": "unknown"}))
 			assert.Same(t, snapshot, CurrentRequestPolicy())
 			for _, value := range []string{"-1", "1.5", "bad", strconv.Itoa(math.MaxInt)} {

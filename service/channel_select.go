@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -13,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -302,6 +304,87 @@ type ChannelSelectError struct {
 // filters. The group the channel was chosen from is returned for auto-group
 // callers. The caller still applies SetupContextForSelectedChannel.
 func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam) (*model.Channel, string, *ChannelSelectError) {
+	if _, exists := c.Get(codexSessionContextKey); exists {
+		if HasProtectedCodexSession(c) {
+			return nil, "", codexSessionError("codex_session_binding_unavailable", http.StatusServiceUnavailable)
+		}
+		channel, group, selectErr := selectChannelForRequest(c, modelName, retry, nil)
+		if selectErr == nil && channel != nil {
+			SelectCodexSessionRetry(c, channel, group)
+		}
+		return channel, group, selectErr
+	}
+	session := codexRequestSignals(c, retry.TokenGroup)
+	if session == nil {
+		return selectChannelForRequest(c, modelName, retry, nil)
+	}
+	settings := operation_setting.GetChannelAffinitySetting()
+	pin, _, _ := GetChannelConstraints(c).ResolvedPin()
+	err := session.resolve()
+	if session.binding.ID != "" || errors.Is(err, errCodexSessionConflict) {
+		if err != nil {
+			return nil, "", codexSessionLookupError(err)
+		}
+		binding := session.binding
+		if binding.Unprotected {
+			if selectErr := session.attach(c); selectErr != nil {
+				return nil, "", selectErr
+			}
+			return selectChannelForRequest(c, modelName, retry, nil)
+		}
+		channel, _ := model.CacheGetChannel(binding.ChannelID)
+		if !slices.Contains(settings.ProtectedChannelIDs, binding.ChannelID) ||
+			codexSessionChannelGroup(c, channel, retry.TokenGroup, modelName, pin.ChannelId, binding.Group) == "" {
+			return nil, "", codexSessionError("codex_session_binding_unavailable", http.StatusServiceUnavailable)
+		}
+		if retry.TokenGroup == "auto" && binding.Group != "auto" {
+			common.SetContextKey(c, constant.ContextKeyAutoGroup, binding.Group)
+		}
+		getPreferredChannelByAffinity(c, modelName, retry.TokenGroup, false, nil)
+		if selectErr := session.attach(c); selectErr != nil {
+			return nil, "", selectErr
+		}
+		return channel, binding.Group, nil
+	}
+	protectedCandidate := false
+	for _, channelID := range settings.ProtectedChannelIDs {
+		if pin.ChannelId != 0 && pin.ChannelId != channelID {
+			continue
+		}
+		channel, _ := model.CacheGetChannel(channelID)
+		if codexSessionChannelGroup(c, channel, retry.TokenGroup, modelName, pin.ChannelId, "") != "" {
+			protectedCandidate = true
+			break
+		}
+	}
+	if protectedCandidate {
+		if err != nil {
+			return nil, "", codexSessionLookupError(err)
+		}
+		if session.continuation {
+			return nil, "", codexSessionError("codex_session_binding_missing", http.StatusConflict)
+		}
+	}
+	var ignoredAffinityIDs []int
+	if protectedCandidate {
+		// Legacy affinity is shared across users. A legacy entry can guide
+		// ordinary routing, but cannot establish a protected session.
+		ignoredAffinityIDs = settings.ProtectedChannelIDs
+	}
+	channel, group, selectErr := selectChannelForRequest(c, modelName, retry, ignoredAffinityIDs)
+	if selectErr != nil || channel == nil || !protectedCandidate {
+		return channel, group, selectErr
+	}
+	if group == "" {
+		group = retry.TokenGroup
+	}
+	if selectErr := session.reserve(c, channel.Id, group, slices.Contains(settings.ProtectedChannelIDs, channel.Id)); selectErr != nil {
+		return nil, "", selectErr
+	}
+	return channel, group, nil
+}
+
+func selectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam, ignoredAffinityIDs []int) (*model.Channel, string, *ChannelSelectError) {
 	constraints := GetChannelConstraints(c)
 	if pin, found, overridden := constraints.ResolvedPin(); found {
 		for _, lost := range overridden {
@@ -331,7 +414,7 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 	var channel *model.Channel
 	var selectGroup string
 	if retry.GetRetry() == 0 {
-		if preferredChannelID, found := GetPreferredChannelByAffinity(c, modelName, usingGroup); found {
+		if preferredChannelID, found := getPreferredChannelByAffinity(c, modelName, usingGroup, true, ignoredAffinityIDs); found {
 			affinityUsable := false
 			preferred, err := model.CacheGetChannel(preferredChannelID)
 			affinitySatisfied := false

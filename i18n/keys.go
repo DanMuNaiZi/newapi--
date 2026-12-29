@@ -91,6 +91,34 @@ const (
 	MsgSecurityEventWeChatLinked         = "email.security_event.wechat_linked"
 )
 
+const (
+	MsgCodexSessionPending        = "distributor.codex_session_pending"
+	MsgCodexSessionConflict       = "distributor.codex_session_conflict"
+	MsgCodexSessionMissing        = "distributor.codex_session_missing"
+	MsgCodexSessionUnavailable    = "distributor.codex_session_unavailable"
+	MsgCodexCredentialUnavailable = "distributor.codex_credential_unavailable"
+	MsgCodexStoreUnavailable      = "distributor.codex_store_unavailable"
+)
+
+// CodexSessionMessageID keeps stable API codes separate from the guidance
+// shown to users. No upstream identity or credential is included.
+func CodexSessionMessageID(code string) string {
+	switch code {
+	case "codex_session_binding_pending":
+		return MsgCodexSessionPending
+	case "codex_session_binding_conflict":
+		return MsgCodexSessionConflict
+	case "codex_session_binding_missing":
+		return MsgCodexSessionMissing
+	case "codex_session_credential_unavailable":
+		return MsgCodexCredentialUnavailable
+	case "codex_session_store_unavailable":
+		return MsgCodexStoreUnavailable
+	default:
+		return MsgCodexSessionUnavailable
+	}
+}
+
 // Low-quota notices, in the recipient's saved language
 const (
 	MsgNotifyQuotaLowTitle             = "notify.quota_low_title"

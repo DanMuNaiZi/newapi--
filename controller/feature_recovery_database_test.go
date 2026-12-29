@@ -826,7 +826,7 @@ func TestTaskFailureDisplayDatabaseMatrix(t *testing.T) {
 			var version string
 			require.NoError(t, db.Raw(versionQuery).Scan(&version).Error)
 			t.Logf("database version: %s", version)
-			require.NoError(t, db.AutoMigrate(&model.Task{}, &model.Channel{}, &model.ChannelErrorRecord{}))
+			require.NoError(t, db.AutoMigrate(&model.Task{}, &model.Channel{}, &model.ChannelErrorRecord{}, &model.Option{}, &model.SystemTask{}))
 
 			const channelMessage = "Please retry later."
 			const approved = "Image generation is temporarily unavailable."
@@ -869,6 +869,37 @@ func TestTaskFailureDisplayDatabaseMatrix(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, records, 1)
 			assert.EqualValues(t, 1, records[0].OccurrenceCount, "viewing a task must not record a new error")
+
+			key, byMessage := records[0].GroupKey()
+			require.True(t, byMessage)
+			global := model.UpstreamErrorRule{Mode: "custom", Message: "Reviewed outage", StatusCode: 503}
+			require.NoError(t, model.SaveUpstreamErrorRule(key, global))
+			require.Error(t, model.UpdateOption("upstream_error_display."+key, "{}"))
+			require.Error(t, model.UpdateOptionsBulk(map[string]string{"UPSTREAM_ERROR_DISPLAY." + key: "{}"}))
+			require.NoError(t, model.LoadOptionsFromDatabase())
+			require.NoError(t, model.LoadOptionsFromDatabase())
+			assert.NotContains(t, common.OptionMap, "upstream_error_display."+key)
+			assert.Equal(t, global.Message, service.PublicOpenAIVideoTask(task).Error.Message)
+			assert.Equal(t, channelMessage, service.PublicTaskFailureMessage(&mismatch))
+			other := *task
+			other.ChannelId++
+			other.Properties.OriginModelName = "different-model"
+			service.RecordTaskUpstreamFailure(t.Context(), &other)
+			assert.Equal(t, global.Message, service.PublicTaskFailureMessage(&other))
+			groups, total, err := service.UpstreamErrorCatalog(service.UpstreamErrorQuery{Filter: "enabled", Keyword: "MAINTENANCE", Size: 20})
+			require.NoError(t, err)
+			require.Equal(t, 1, total)
+			require.Len(t, groups, 1)
+			assert.Equal(t, 2, groups[0].ChannelCount)
+			assert.Equal(t, 2, groups[0].ModelCount)
+			assert.EqualValues(t, 2, groups[0].OccurrenceCount)
+			global.Message = "Updated notice"
+			require.NoError(t, model.SaveUpstreamErrorRule(key, global))
+			require.NoError(t, model.LoadOptionsFromDatabase())
+			assert.Equal(t, global.Message, service.PublicTaskFailureMessage(task))
+			require.NoError(t, model.SaveUpstreamErrorRule(key, model.UpstreamErrorRule{Mode: "inherit"}))
+			require.NoError(t, model.LoadOptionsFromDatabase())
+			assert.Equal(t, approved, service.PublicTaskFailureMessage(task), "revoking the global rule restores the per-channel override")
 
 			// Historic original rules must fall back even where their stored
 			// value bypassed the current rule validator.

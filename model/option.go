@@ -214,7 +214,11 @@ func LoadOptionsFromDatabase() error {
 		}
 	}()
 	passkeyOptions := make(map[string]string)
+	loadUpstreamErrorRules(options)
 	for _, option := range options {
+		if strings.HasPrefix(option.Key, upstreamRulePrefix) {
+			continue
+		}
 		if IsPasskeyDomainOption(option.Key) {
 			passkeyOptions[option.Key] = option.Value
 			continue
@@ -239,6 +243,9 @@ func SyncOptions(frequency int) {
 }
 
 func validateOptionValue(key string, value string) error {
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(key)), upstreamRulePrefix) {
+		return common.NewMessage("Invalid request")
+	}
 	if key == legacyAccessTokenRetireAtKey {
 		return errLegacyRetireAtReadOnly
 	}
@@ -316,7 +323,13 @@ func UpdateOption(key string, value string) error {
 		Key: key,
 	}
 	// https://gorm.io/docs/update.html#Save-All-Fields
-	DB.FirstOrCreate(&option, Option{Key: key})
+	if err := DB.FirstOrCreate(&option, Option{Key: key}).Error; err != nil {
+		return err
+	}
+	// A case/accent-insensitive database may have resolved another spelling.
+	if strings.HasPrefix(option.Key, upstreamRulePrefix) {
+		return common.NewMessage("Invalid request")
+	}
 	option.Value = value
 	// Save is a combination function.
 	// If save value does not contain primary key, it will execute Create,
@@ -372,6 +385,9 @@ func UpdateOptionsBulk(values map[string]string) error {
 			option := Option{Key: k}
 			if err := tx.FirstOrCreate(&option, Option{Key: k}).Error; err != nil {
 				return err
+			}
+			if strings.HasPrefix(option.Key, upstreamRulePrefix) {
+				return common.NewMessage("Invalid request")
 			}
 			option.Value = v
 			if err := tx.Save(&option).Error; err != nil {

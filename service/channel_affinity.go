@@ -3,6 +3,7 @@ package service
 import (
 	"hash/fnv"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -535,10 +536,10 @@ func ApplyChannelAffinityOverrideTemplate(c *gin.Context, paramOverride map[stri
 		return paramOverride, false
 	}
 	meta, ok := getChannelAffinityMeta(c)
-	if !ok {
-		return paramOverride, false
-	}
-	if len(meta.ParamTemplate) == 0 {
+	if !ok || len(meta.ParamTemplate) == 0 {
+		if HasProtectedCodexSession(c) {
+			return mergeChannelOverride(paramOverride, operation_setting.CodexSessionHeaderTemplate()), true
+		}
 		return paramOverride, false
 	}
 
@@ -548,6 +549,10 @@ func ApplyChannelAffinityOverrideTemplate(c *gin.Context, paramOverride map[stri
 }
 
 func GetPreferredChannelByAffinity(c *gin.Context, modelName string, usingGroup string) (int, bool) {
+	return getPreferredChannelByAffinity(c, modelName, usingGroup, true, nil)
+}
+
+func getPreferredChannelByAffinity(c *gin.Context, modelName string, usingGroup string, lookup bool, ignoredChannelIDs []int) (int, bool) {
 	setting := operation_setting.GetChannelAffinitySetting()
 	state := RequestPolicy(c)
 	if setting == nil || !setting.Enabled {
@@ -613,7 +618,7 @@ func GetPreferredChannelByAffinity(c *gin.Context, modelName string, usingGroup 
 		})
 
 		state.AddEvent(PolicyEvent{Decision: PolicyDecision{Action: "match", Reason: "session_rule_matched", Source: "session_rule"}})
-		if state.SessionMode == "off" {
+		if state.SessionMode == "off" || !lookup {
 			return 0, false
 		}
 		cache := getChannelAffinityCache()
@@ -622,7 +627,7 @@ func GetPreferredChannelByAffinity(c *gin.Context, modelName string, usingGroup 
 			common.SysError(common.LogText("channel affinity cache get failed: key=%s, err=%v", cacheKeyFull, err))
 			return 0, false
 		}
-		if found {
+		if found && !slices.Contains(ignoredChannelIDs, channelID) {
 			return channelID, true
 		}
 		return 0, false
@@ -633,6 +638,9 @@ func GetPreferredChannelByAffinity(c *gin.Context, modelName string, usingGroup 
 func ShouldSkipRetryAfterChannelAffinityFailure(c *gin.Context) bool {
 	if c == nil {
 		return false
+	}
+	if HasProtectedCodexSession(c) {
+		return true
 	}
 	v, ok := c.Get(ginKeyChannelAffinitySkipRetry)
 	if ok {
@@ -727,6 +735,9 @@ func AppendChannelAffinityAdminInfo(c *gin.Context, other *model.LogOther) {
 }
 
 func RecordChannelAffinity(c *gin.Context, channelID int) {
+	if c != nil && HasProtectedCodexSession(c) {
+		return
+	}
 	if channelID <= 0 {
 		return
 	}

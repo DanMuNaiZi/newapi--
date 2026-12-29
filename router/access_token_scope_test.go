@@ -319,6 +319,92 @@ func TestAccessTokenVerificationScopesAreAllListed(t *testing.T) {
 	}
 }
 
+func TestGlobalErrorApprovalAndPermissions(t *testing.T) {
+	setupRelayRouterTestDB(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.UserAccessToken{}, &model.AuditLog{}, &model.Channel{}, &model.ChannelErrorRecord{}, &model.CasbinRule{}, &model.AuthzRole{}, &model.Option{}, &model.SystemTask{}))
+	common.IsMasterNode = true
+	require.NoError(t, authz.Init(model.DB))
+	engine := gin.New()
+	SetApiRouter(engine)
+	user := model.User{Username: "error-reviewer", AffCode: "reviewer", Role: common.RoleAuthorizedAdmin, Group: "default", Status: common.UserStatusEnabled}
+	require.NoError(t, model.DB.Create(&user).Error)
+	grant := func(diagnostics bool) {
+		require.NoError(t, authz.SetUserPermissionsForRole(user.Id, user.Role, authz.PermissionsMap{
+			authz.ResourceSystemSettings: {authz.ActionRead: true, authz.ActionWrite: true},
+			authz.ResourceUsageLog:       {authz.ActionRead: true, authz.ActionUpstreamErrorView: diagnostics},
+		}))
+	}
+	grant(true)
+	newToken := func(permissions ...authz.Permission) string {
+		var scopes []string
+		for _, permission := range permissions {
+			scopes = append(scopes, service.AccessTokenScopeOf(permission))
+		}
+		suffix, err := common.GenerateRandomCharsKey(43)
+		require.NoError(t, err)
+		raw := model.AccessTokenPrefix + suffix
+		pat := model.UserAccessToken{Name: "reviewer", TokenHash: model.AccessTokenFingerprint(raw), TokenHint: model.AccessTokenHint(raw)}
+		require.NoError(t, pat.SetScopes(scopes))
+		require.NoError(t, model.CreateUserAccessToken(user.Id, &pat, service.AccessTokenMaxPerUser))
+		return raw
+	}
+	input := model.ChannelErrorRecordInput{ChannelID: 235, RequestModel: "model-a", ErrorType: "openai_error", ErrorCode: "session_history_unverified", UpstreamStatusCode: 403, SampleMessage: "original sample"}
+	record, err := model.UpsertChannelErrorRecord(input)
+	require.NoError(t, err)
+	key, _ := record.GroupKey()
+	const path = "/api/option/upstream_errors"
+	const publish = `{"mode":"sample","message":"original sample","status_code":409}`
+	request := func(raw, body string, expected int) string {
+		method, url := http.MethodGet, path
+		if body != "" {
+			method, url = http.MethodPut, path+"/"+key
+		}
+		req := httptest.NewRequest(method, url, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+raw)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, req)
+		require.Equal(t, expected, w.Code, w.Body.String())
+		if expected == http.StatusOK {
+			require.Contains(t, w.Body.String(), `"success":true`)
+			assert.Contains(t, w.Header().Get("Cache-Control"), "no-store")
+		} else {
+			assert.NotContains(t, w.Body.String(), "original sample")
+		}
+		return w.Body.String()
+	}
+	settings := newToken(authz.SystemSettingsRead, authz.SystemSettingsWrite)
+	reader := newToken(authz.SystemSettingsRead, authz.UsageLogUpstreamErrorView)
+	editor := newToken(authz.SystemSettingsRead, authz.SystemSettingsWrite, authz.UsageLogUpstreamErrorView)
+	request(settings, "", 403)
+	request(settings, publish, 403)
+	assert.Contains(t, request(reader, "", 200), "original sample")
+	request(reader, publish, 403)
+	grant(false)
+	request(editor, "", 403)
+	request(editor, publish, 403)
+	grant(true)
+	request(editor, `{"mode":"original","status_code":403,"message":"test"}`, 400)
+	request(editor, `{"mode":"custom","status_code":200,"message":"test"}`, 400)
+	request(editor, publish, 200)
+	input.ChannelID, input.RequestModel, input.SampleMessage = 243, "model-b", "changed sample"
+	_, err = model.UpsertChannelErrorRecord(input)
+	require.NoError(t, err)
+	request(editor, publish, 409)
+	assert.Equal(t, "original sample", model.CurrentUpstreamErrorRule(key).Message)
+	assert.Contains(t, request(editor, "", 200), `"channel_count":2`)
+	require.NoError(t, model.DB.Where("channel_id IN ?", []int{235, 243}).Delete(&model.ChannelErrorRecord{}).Error)
+	assert.Contains(t, request(editor, "", 200), `"configurable":false`)
+	request(editor, `{"mode":"inherit"}`, 200)
+	assert.Equal(t, "inherit", model.CurrentUpstreamErrorRule(key).Mode)
+	var audit []model.AuditLog
+	require.NoError(t, model.LOG_DB.Where("action = ?", "upstream_error.display.update").Find(&audit).Error)
+	require.Len(t, audit, 2)
+	encoded, err := common.Marshal(audit)
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "original sample")
+}
+
 func TestChannelErrorDiagnosticsRequirePermissionAndTokenScope(t *testing.T) {
 	setupRelayRouterTestDB(t)
 	require.NoError(t, model.DB.AutoMigrate(&model.UserAccessToken{}, &model.AuditLog{}, &model.Channel{}, &model.ChannelErrorRecord{}, &model.CasbinRule{}, &model.AuthzRole{}))

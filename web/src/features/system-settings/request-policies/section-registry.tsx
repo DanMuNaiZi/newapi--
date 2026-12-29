@@ -20,6 +20,7 @@ import { createSectionRegistry } from '../utils/section-registry'
 import { ChannelHealthSection } from './channel-health-section'
 import type { RequestPolicySettings } from './defaults'
 import { RoutingPolicySection } from './routing-section'
+import { UpstreamErrorsSection } from './upstream-errors-section'
 
 const POLICY_SECTIONS = [
   {
@@ -33,6 +34,11 @@ const POLICY_SECTIONS = [
     build: (settings: RequestPolicySettings) => (
       <ChannelHealthSection defaultValues={settings} />
     ),
+  },
+  {
+    id: 'errors',
+    titleKey: 'Global error display',
+    build: () => <UpstreamErrorsSection />,
   },
 ] as const
 

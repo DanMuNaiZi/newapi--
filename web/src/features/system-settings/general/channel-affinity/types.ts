@@ -57,5 +57,7 @@ export interface ChannelAffinitySettings {
   'channel_affinity_setting.keep_on_channel_disabled': boolean
   'channel_affinity_setting.max_entries': number
   'channel_affinity_setting.default_ttl_seconds': number
+  'channel_affinity_setting.protected_channel_ids': string
+  'channel_affinity_setting.protection_ttl_seconds': number
   'channel_affinity_setting.rules': string
 }

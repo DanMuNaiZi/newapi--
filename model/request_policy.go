@@ -96,7 +96,7 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
 	for key, value := range raw {
 		if field, ok := strings.CutPrefix(key, "channel_affinity_setting."); ok {
 			switch field {
-			case "enabled", "session_mode", "switch_on_success", "keep_on_channel_disabled", "max_entries", "default_ttl_seconds", "rules":
+			case "enabled", "session_mode", "switch_on_success", "keep_on_channel_disabled", "max_entries", "default_ttl_seconds", "rules", "protected_channel_ids", "protection_ttl_seconds":
 			default:
 				return nil, fmt.Errorf("unknown affinity option: %s", key)
 			}
@@ -162,6 +162,20 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
 
 	if snapshot.Affinity.MaxEntries < 0 || snapshot.Affinity.DefaultTTLSeconds < 0 {
 		return nil, fmt.Errorf("invalid affinity cache limits")
+	}
+	if snapshot.Affinity.ProtectionTTLSeconds < 60 || snapshot.Affinity.ProtectionTTLSeconds > 30*86400 {
+		return nil, fmt.Errorf("invalid session protection lifetime")
+	}
+	ids := snapshot.Affinity.ProtectedChannelIDs
+	if ids == nil || len(ids) > 1000 {
+		return nil, fmt.Errorf("invalid protected channel list")
+	}
+	seen := make(map[int]bool, len(ids))
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			return nil, fmt.Errorf("invalid or duplicate protected channel ID")
+		}
+		seen[id] = true
 	}
 	switch snapshot.Affinity.SessionMode {
 	case "", "off", "prefer", "strict":
